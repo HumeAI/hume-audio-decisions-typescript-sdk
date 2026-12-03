@@ -1,5 +1,5 @@
 {
-    "cliVersion": "5.191.2",
+    "cliVersion": "5.215.1",
     "generatorName": "fernapi/fern-typescript-sdk",
     "generatorVersion": "3.108.0",
     "generatorConfig": {
@@ -10,9 +10,9 @@
             "homepage": "https://dev.hume.ai/audio-decisions/docs/overview"
         }
     },
-    "originGitCommit": "fb21386d571211795e7833d31c94464470483335",
+    "originGitCommit": "d237bfa4f58d1ee91d441058e19e556a2a136bab",
     "originGitCommitIsDirty": false,
     "invokedBy": "ci",
     "ciProvider": "github",
-    "sdkVersion": "0.3.1"
+    "sdkVersion": "0.3.2"
 }
