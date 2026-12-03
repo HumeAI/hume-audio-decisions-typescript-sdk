@@ -6,6 +6,6 @@ import type * as Decisions from "../index.js";
  * The answer to a `span` question.
  */
 export interface SpanAnswer {
-    /** The spans where the described event may occur, in order of `audio_start_ms`. Overlapping candidates are merged. An empty array means the event was not found. */
+    /** The spans where the described event may occur, in order of `audio_start_ms`. Each has a `probability` of at least 0.5. Spans can overlap, as when two events of the kind described happen at once. An empty array means the event was not found. */
     spans: Decisions.Span[];
 }
