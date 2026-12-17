@@ -171,6 +171,42 @@ describe("DecisionsClient", () => {
             .post("/v0/decisions/file/input_tokens")
             .jsonBody(rawRequestBody)
             .respondWith()
+            .statusCode(402)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.decisions.inputTokens({
+                audioDurationMs: 300000,
+                questions: {
+                    questions: {
+                        type: "noul",
+                        instructions: "x",
+                    },
+                },
+            });
+        }).rejects.toThrow(Decisions.PaymentRequiredError);
+    });
+
+    test("inputTokens (5)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
+        const rawRequestBody = {
+            audio_duration_ms: 300000,
+            questions: { questions: { type: "noul", instructions: "x" } },
+        };
+        const rawResponseBody = {
+            type: "error",
+            code: "message_invalid",
+            message: "message",
+            request_id: "request_id",
+        };
+
+        server
+            .mockEndpoint()
+            .post("/v0/decisions/file/input_tokens")
+            .jsonBody(rawRequestBody)
+            .respondWith()
             .statusCode(403)
             .jsonBody(rawResponseBody)
             .build();
@@ -188,7 +224,7 @@ describe("DecisionsClient", () => {
         }).rejects.toThrow(Decisions.ForbiddenError);
     });
 
-    test("inputTokens (5)", async () => {
+    test("inputTokens (6)", async () => {
         const server = mockServerPool.createServer();
         const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
         const rawRequestBody = {
@@ -224,7 +260,7 @@ describe("DecisionsClient", () => {
         }).rejects.toThrow(Decisions.ContentTooLargeError);
     });
 
-    test("inputTokens (6)", async () => {
+    test("inputTokens (7)", async () => {
         const server = mockServerPool.createServer();
         const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
         const rawRequestBody = {
@@ -260,7 +296,7 @@ describe("DecisionsClient", () => {
         }).rejects.toThrow(Decisions.UnsupportedMediaTypeError);
     });
 
-    test("inputTokens (7)", async () => {
+    test("inputTokens (8)", async () => {
         const server = mockServerPool.createServer();
         const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
         const rawRequestBody = {
@@ -291,7 +327,7 @@ describe("DecisionsClient", () => {
         }).rejects.toThrow(Decisions.TooManyRequestsError);
     });
 
-    test("inputTokens (8)", async () => {
+    test("inputTokens (9)", async () => {
         const server = mockServerPool.createServer();
         const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
         const rawRequestBody = {

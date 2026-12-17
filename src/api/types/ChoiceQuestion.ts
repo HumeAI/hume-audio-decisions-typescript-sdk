@@ -3,7 +3,7 @@
 import type * as Decisions from "../index.js";
 
 /**
- * Asks which of two or more unordered options applies.
+ * Asks which of two or more unordered options applies. The question can hold up to 2,000 characters in total, counting `instructions` and every option's `name` and `description`. A question over the total is rejected with `question_invalid`.
  */
 export interface ChoiceQuestion {
     /** The question, written in natural language. */
