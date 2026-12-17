@@ -37,7 +37,7 @@ Keep API keys on a server. To use the API from a web page, relay through your se
 
 ## Preparing audio
 
-Each request takes one MP3 or WAV file up to 5 minutes long. Send one request per recording, and split a longer recording as described in [Long recordings](#long-recordings).
+Each request takes one MP3, WAV, or raw PCM recording from 1 second to 5 minutes long. Send one request per recording, and split a longer recording as described in [Long recordings](#long-recordings).
 
 The model hears audio at 16 kHz in one channel: the API resamples every file and mixes its channels into one before the model processes it. To make uploads smaller, the SDK does the same to a WAV file before sending it, in `create` and in the chunked methods. Resampled audio is written as 32-bit floating point, the format the API converts every file to, so loud audio is not clipped. `downmixStrategy` sets how:
 
@@ -46,6 +46,28 @@ The model hears audio at 16 kHz in one channel: the API resamples every file and
 3. `"none"` sends the file as it is.
 
 The SDK cannot take a channel out of MP3 files, WAV files it cannot read, such as compressed WAV, or files of other formats, so it sends them as they are. With `"first_channel"`, it rejects such a file with an `UnsupportedAudioError`, sending nothing, unless it can tell the file has only one channel. It then sends a mono MP3 file only up to the end of its last whole frame, leaving out tags and any other bytes after it, since only the frames are known to be mono. `checkDownmix` from `@humeai/audio-decisions/audio-helpers` throws the same error without sending anything, so a file can be checked before it is sent. Unless `downmixStrategy` is `"none"`, `create` reads the whole file into memory before sending it.
+
+### Raw PCM
+
+Pass headerless signed 16-bit little-endian samples as `file` and describe them with `pcm`. Set the sample rate to 16000, 44100, or 48000 Hz and the channel count to 1 or 2. For stereo, interleave left and right samples. Each frame must contain one sample per channel.
+
+Both `create` and `createChunked` mix PCM to 16 kHz mono by default. Set `downmixStrategy` to `"first_channel"` to select the first channel or `"none"` to upload the samples unchanged. Pass a `Uint8Array` or a Node.js `Buffer`.
+
+```typescript
+import { readFile } from "node:fs/promises";
+import { DecisionsClient } from "@humeai/audio-decisions";
+
+const client = new DecisionsClient();
+const response = await client.decisions.create({
+    request: { questions: { q: { type: "noul", instructions: "Is the speaker laughing?" } } },
+    file: await readFile("clip.pcm"),
+    pcm: { sampleRate: 48000, channels: 2 },
+    downmixStrategy: "none",
+});
+console.log(response.runId);
+```
+
+For a longer recording, call `client.decisions.createChunked` with the same options and `maxChunkMs: 60000`.
 
 ## Quickstart
 

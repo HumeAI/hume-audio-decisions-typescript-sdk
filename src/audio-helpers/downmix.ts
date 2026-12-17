@@ -142,6 +142,7 @@ export async function downmixWav(
     wav: WavAudio,
     strategy: DownmixStrategy,
     signal?: AbortSignal,
+    forceMono = false,
 ): Promise<Downmixed | undefined> {
     // ffmpeg weighs channels by the speakers in the header's channel mask and leaves out the LFE
     // channel, and it refuses some two-channel masks, so only audio it mixes by adding the channels at
@@ -159,7 +160,7 @@ export async function downmixWav(
     const convertedBytes = count * converted.frameBytes;
     // The API would mix every channel, so the first is taken out even when that is not smaller.
     const picksChannel = strategy === "first_channel" && wav.channels > 1;
-    if (!picksChannel && convertedBytes >= unchangedBytes) {
+    if (!picksChannel && !(forceMono && wav.channels === 2) && convertedBytes >= unchangedBytes) {
         return undefined;
     }
     // A copy of the channel's samples is exact, so it is preferred whenever it is no larger.
@@ -172,7 +173,12 @@ export async function downmixWav(
             wav: samplesWav({ channels: 1, sampleRate: wav.sampleRate, sampleWidth, isFloat, sampleCount }),
         };
     }
-    const read = monoReader(data, wav, strategy === "mix" && wav.channels === 2);
+    const read = monoReader(
+        data,
+        wav,
+        strategy === "mix" && wav.channels === 2,
+        forceMono && wav.sampleRate === MODEL_SAMPLE_RATE,
+    );
     const out = new Uint8Array(convertedBytes);
     const view = dataView(out);
     // Integer samples are scaled to the range -1 to 1, as ffmpeg does.
@@ -328,14 +334,16 @@ function besselI0(x: number): number {
     return sum;
 }
 
-function monoReader(data: Uint8Array, wav: WavAudio, mixes: boolean): Read {
+function monoReader(data: Uint8Array, wav: WavAudio, mixes: boolean, singlePrecision: boolean): Read {
     const read = sampleReader(data, wav);
     const { dataStart, frameBytes, sampleWidth } = wav;
     if (mixes) {
+        // Match the server's single-precision coefficient for 16 kHz PCM.
+        const gain = singlePrecision ? Math.fround(Math.SQRT1_2) : Math.SQRT1_2;
         // ffmpeg adds the two channels at -3 dB each when it writes floating point, as the API does.
         return (sample) => {
             const offset = dataStart + sample * frameBytes;
-            return (read(offset) + read(offset + sampleWidth)) * Math.SQRT1_2;
+            return (read(offset) + read(offset + sampleWidth)) * gain;
         };
     }
     return (sample) => read(dataStart + sample * frameBytes);

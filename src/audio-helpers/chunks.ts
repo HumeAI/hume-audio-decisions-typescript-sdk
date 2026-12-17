@@ -4,7 +4,7 @@ import type { Uploadable } from "../core/file/index.js";
 import { checkChoice, checkInteger } from "./checks.js";
 import { checkDownmixStrategy, checkSentAsIs, type DownmixStrategy, downmixWav } from "./downmix.js";
 import { UnsupportedAudioError } from "./errors.js";
-import { checkFile, readFile } from "./files.js";
+import { checkFile, type PcmFormat, preparePcm, readFile } from "./files.js";
 import { ceilDiv, floorDiv, roundDiv } from "./integers.js";
 import { framesNeededBefore, isMp3, type Mp3Audio, mp3Chunk, parseMp3 } from "./mp3.js";
 import { isWav, parseWav, type WavAudio, wavChunk } from "./wav.js";
@@ -40,6 +40,8 @@ export interface AudioChunk {
 
 export declare namespace iterAudioChunks {
     export interface Options {
+        /** For raw signed little-endian 16-bit bytes, specify 16000, 44100 or 48000 Hz and 1 or 2 channels. */
+        pcm?: PcmFormat;
         /**
          * The longest a chunk can be, in milliseconds, from 1 to 300000. A WAV chunk must also be at
          * most 24,000,000 bytes, which leaves room for the rest of its request within the API's limit
@@ -213,6 +215,13 @@ export function prepareChunks(
     options: iterAudioChunks.Options,
 ): (signal?: AbortSignal) => Promise<PlannedRecording> {
     const checked = checkChunkOptions(options);
+    const { pcm } = options;
+    if (pcm !== undefined) {
+        return async (signal) => {
+            const { data, wav, filename, contentType } = await preparePcm(file, pcm, checked.downmixStrategy, signal);
+            return { filename, contentType, chunks: wavChunks(data, wav, checked, !wav.isFloat) };
+        };
+    }
     checkFile(file);
     // A generator that read the file itself would keep the recording in memory for the whole job, even
     // after a WAV file is mixed down into a smaller copy.
@@ -289,6 +298,7 @@ function wavChunks(
     data: Uint8Array,
     wav: WavAudio,
     { maxChunkMs, startMs, endMs, split }: ChunkOptions,
+    raw = false,
 ): Iterable<PlannedChunk> {
     const msAt = (sample: number) => toMs(sample, wav.sampleRate);
     const [first, last] = selectRange(wav.sampleCount, msAt, (ms) => toSample(ms, wav.sampleRate), startMs, endMs);
@@ -302,7 +312,9 @@ function wavChunks(
         checkWavSize(wav, Math.min(longest, last - first), fitting);
         cuts = fixedWavCuts(wav, maxChunkMs, startMs, first, last);
     }
-    return plan(cuts, msAt, (start, end) => wavChunk(data, wav, start, end));
+    return plan(cuts, msAt, (start, end) =>
+        raw ? data.slice(start * wav.frameBytes, end * wav.frameBytes) : wavChunk(data, wav, start, end),
+    );
 }
 
 function wavSamplesThatFit(wav: WavAudio): number {
