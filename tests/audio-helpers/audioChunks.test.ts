@@ -24,6 +24,67 @@ function audioOf(chunks: { data: Uint8Array }[]): Uint8Array {
     return bytes(...chunks.map((chunk) => readWav(chunk.data).audio));
 }
 
+describe("iterAudioChunks with raw PCM", () => {
+    it("describes the selected channel in each standalone WAV", async () => {
+        const stereo = pcm(320 * 4);
+        const chunks = await collect(
+            iterAudioChunks(stereo, {
+                pcm: { sampleRate: 16000, channels: 2 },
+                downmixStrategy: "first_channel",
+                maxChunkMs: 10,
+            }),
+        );
+
+        expect(times(chunks)).toEqual([
+            [0, 10],
+            [10, 20],
+        ]);
+        for (const chunk of chunks) {
+            expect(readWav(chunk.data)).toMatchObject({
+                sampleRate: 16000,
+                channels: 1,
+                sampleWidth: 2,
+                isFloat: false,
+            });
+        }
+        expect(audioOf(chunks)).toEqual(stereo.filter((_, i) => i % 4 < 2));
+    });
+
+    it("keeps every interleaved sample with no downmix", async () => {
+        const stereo = pcm(960 * 4);
+        const chunks = await collect(
+            iterAudioChunks(stereo, {
+                pcm: { sampleRate: 48000, channels: 2 },
+                downmixStrategy: "none",
+                maxChunkMs: 10,
+            }),
+        );
+
+        expect(chunks).toHaveLength(2);
+        for (const chunk of chunks) {
+            expect(readWav(chunk.data)).toMatchObject({
+                sampleRate: 48000,
+                channels: 2,
+                sampleWidth: 2,
+                isFloat: false,
+            });
+        }
+        expect(audioOf(chunks)).toEqual(stereo);
+    });
+
+    it("keeps a resampled chunk as a single float WAV", async () => {
+        const [chunk] = await collect(
+            iterAudioChunks(pcm(441 * 4), {
+                pcm: { sampleRate: 44100, channels: 2 },
+                maxChunkMs: 10,
+            }),
+        );
+        const wav = readWav(chunk.data);
+        expect(wav).toMatchObject({ sampleRate: 16000, channels: 1, sampleWidth: 4, isFloat: true });
+        expect(wav.audio).toHaveLength(160 * 4);
+    });
+});
+
 describe("iterAudioChunks with WAV files", () => {
     it("splits a WAV file into the fewest equal chunks no longer than requested", async () => {
         const audio = pcm(2500 * 16 * 2);

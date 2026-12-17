@@ -350,7 +350,9 @@ In both cases, pass the same `endMs` as the job that stopped. Chunks that failed
 
 ### Sending chunks yourself
 
-`iterAudioChunks` in `@humeai/audio-decisions/audio-helpers` cuts a recording the same way, mixdown included, and yields each chunk's bytes with its `startMs` and `endMs`. Use it to send chunks some other way, such as several at a time:
+`iterAudioChunks` in `@humeai/audio-decisions/audio-helpers` cuts a recording the same way, mixdown included, and yields each chunk's bytes with its `startMs` and `endMs`. For raw PCM input, pass `pcm` to `iterAudioChunks`. Each `chunk.data` is a WAV file whose header describes the samples after any mixdown. When sending it to `create`, omit `pcm` and set `downmixStrategy: "none"` to avoid mixing it again.
+
+To send several chunks at a time:
 
 ```typescript
 import { type Decisions, DecisionsClient } from "@humeai/audio-decisions";

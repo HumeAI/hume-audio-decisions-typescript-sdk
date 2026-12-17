@@ -34,7 +34,7 @@ export interface AudioChunk {
     readonly startMs: number;
     /** Where the chunk ends in the recording, in milliseconds, rounded to the nearest millisecond. */
     readonly endMs: number;
-    /** The chunk as a file in the recording's format, after any mixdown `downmixStrategy` asks for. */
+    /** A complete MP3 or WAV file. Raw PCM input yields WAV with the output rate and channel count. */
     readonly data: Uint8Array;
 }
 
@@ -64,7 +64,7 @@ export declare namespace iterAudioChunks {
          */
         split?: ChunkSplit;
         /**
-         * How a WAV file is mixed down before it is cut. Audio above 16 kHz is resampled to 16 kHz
+         * How WAV or raw PCM is mixed down before it is cut. Audio above 16 kHz is resampled to 16 kHz
          * with the filter the API uses, and audio at 16 kHz or below keeps its rate. Resampled audio
          * is written as 32-bit floating point, the format the API converts every file to, so loud
          * audio cannot clip.
@@ -161,7 +161,10 @@ type Cut = [start: number, end: number];
  *    then measured from where a player starts the whole file, so the first chunk starts before 0,
  *    by about 25 ms for a typical 44.1 kHz file, and the last ends where the player stops.
  *
- * @param file The recording, an MP3 or WAV file, in any form `create` accepts. MP3 files of MPEG-1,
+ * 3. Raw PCM is cut like WAV. Each chunk includes a WAV header describing its samples after
+ *    mixdown. Pass `chunk.data` to `create` without `pcm` and with `downmixStrategy: "none"`.
+ *
+ * @param file An MP3 or WAV file, or a `Uint8Array` of raw samples with `options.pcm`. MP3 files of MPEG-1,
  * 2 and 2.5 layer III are supported, except free format. WAV files of integer PCM (8, 16, 24 or
  * 32-bit) and floating point (32 or 64-bit) are supported, with either the basic or the extensible
  * WAV header. A stream is read from where it is to its end. `{ path }` needs file system access,
@@ -194,7 +197,7 @@ export function iterAudioChunks(
     file: Uploadable,
     options: iterAudioChunks.Options,
 ): AsyncGenerator<AudioChunk, void, undefined> {
-    return produceChunks(prepareChunks(file, options));
+    return produceChunks(prepareChunks(file, options, "standalone"));
 }
 
 async function* produceChunks(
@@ -213,12 +216,17 @@ async function* produceChunks(
 export function prepareChunks(
     file: Uploadable,
     options: iterAudioChunks.Options,
+    destination: "standalone" | "upload",
 ): (signal?: AbortSignal) => Promise<PlannedRecording> {
     const checked = checkChunkOptions(options);
     const { pcm } = options;
     if (pcm !== undefined) {
         return async (signal) => {
             const { data, wav, filename, contentType } = await preparePcm(file, pcm, checked.downmixStrategy, signal);
+            // Only the uploader can carry the PCM format in the multipart content type.
+            if (destination === "standalone") {
+                return { filename: "audio.wav", contentType: "audio/wav", chunks: wavChunks(data, wav, checked) };
+            }
             return { filename, contentType, chunks: wavChunks(data, wav, checked, !wav.isFloat) };
         };
     }

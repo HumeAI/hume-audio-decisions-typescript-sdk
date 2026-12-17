@@ -110,7 +110,7 @@ export function sendChunks(
     { request, file, ...options }: DecisionsUpload & iterAudioChunks.Options,
     signal: AbortSignal | undefined,
 ): AsyncGenerator<ChunkResult, void, undefined> {
-    return send(create, request, prepareChunks(file, options), signal);
+    return send(create, request, prepareChunks(file, options, "upload"), signal);
 }
 
 async function* send(
