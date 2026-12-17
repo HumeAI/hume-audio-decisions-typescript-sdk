@@ -36,6 +36,7 @@ export class RunsClient {
      *
      * @throws {@link Decisions.BadRequestError}
      * @throws {@link Decisions.UnauthorizedError}
+     * @throws {@link Decisions.PaymentRequiredError}
      * @throws {@link Decisions.ForbiddenError}
      * @throws {@link Decisions.TooManyRequestsError}
      * @throws {@link Decisions.InternalServerError}
@@ -135,6 +136,17 @@ export class RunsClient {
                         }),
                         _response.rawResponse,
                     );
+                case 402:
+                    throw new Decisions.PaymentRequiredError(
+                        serializers.Error_.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
                 case 403:
                     throw new Decisions.ForbiddenError(
                         serializers.Error_.parseOrThrow(_response.error.body, {
@@ -198,6 +210,7 @@ export class RunsClient {
      * @param {RunsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link Decisions.UnauthorizedError}
+     * @throws {@link Decisions.PaymentRequiredError}
      * @throws {@link Decisions.ForbiddenError}
      * @throws {@link Decisions.NotFoundError}
      * @throws {@link Decisions.TooManyRequestsError}
@@ -263,6 +276,17 @@ export class RunsClient {
                 case 401:
                     throw new Decisions.UnauthorizedError(
                         serializers.GatewayError.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
+                case 402:
+                    throw new Decisions.PaymentRequiredError(
+                        serializers.Error_.parseOrThrow(_response.error.body, {
                             unrecognizedObjectKeys: "passthrough",
                             allowUnrecognizedUnionMembers: true,
                             allowUnrecognizedEnumValues: true,
