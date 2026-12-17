@@ -15,12 +15,12 @@ interface ReadFile {
 export interface PcmFormat {
     /** Sample rate in Hz. */
     sampleRate: number;
-    /** One channel or two interleaved channels. */
+    /** One channel, or two interleaved channels with "mix" or "first_channel". */
     channels: number;
 }
 
 export interface DownmixOptions {
-    /** For raw signed little-endian 16-bit bytes, specify 16000, 44100 or 48000 Hz and 1 or 2 channels. */
+    /** Raw signed 16-bit little-endian PCM at 16000, 44100 or 48000 Hz. With "none", PCM must be mono. */
     pcm?: PcmFormat;
     /**
      * How a WAV file is mixed down before it is sent: "mix", the default, mixes it the way the API
@@ -90,6 +90,9 @@ export async function preparePcm(
     }
     const sampleRate = checkChoice("pcm.sampleRate", pcm?.sampleRate, [16000, 44100, 48000]);
     const channels = checkChoice("pcm.channels", pcm?.channels, [1, 2]);
+    if (channels === 2 && strategy === "none") {
+        throw new RangeError('Raw PCM uploads require mono audio. Use downmixStrategy: "mix" or send a stereo WAV.');
+    }
     const data = asUint8Array(file);
     const sampleCount = data.length / (2 * channels);
     if (!sampleCount || !Number.isInteger(sampleCount)) {

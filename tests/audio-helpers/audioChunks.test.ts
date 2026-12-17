@@ -50,11 +50,20 @@ describe("iterAudioChunks with raw PCM", () => {
         expect(audioOf(chunks)).toEqual(stereo.filter((_, i) => i % 4 < 2));
     });
 
-    it("keeps every interleaved sample with no downmix", async () => {
-        const stereo = pcm(960 * 4);
+    it("rejects stereo PCM with no downmix", async () => {
+        const chunks = iterAudioChunks(pcm(960 * 4), {
+            pcm: { sampleRate: 48000, channels: 2 },
+            downmixStrategy: "none",
+            maxChunkMs: 10,
+        });
+        await expect(collect(chunks)).rejects.toThrow(/mono/);
+    });
+
+    it("keeps every mono sample with no downmix", async () => {
+        const mono = pcm(960 * 2);
         const chunks = await collect(
-            iterAudioChunks(stereo, {
-                pcm: { sampleRate: 48000, channels: 2 },
+            iterAudioChunks(mono, {
+                pcm: { sampleRate: 48000, channels: 1 },
                 downmixStrategy: "none",
                 maxChunkMs: 10,
             }),
@@ -64,12 +73,12 @@ describe("iterAudioChunks with raw PCM", () => {
         for (const chunk of chunks) {
             expect(readWav(chunk.data)).toMatchObject({
                 sampleRate: 48000,
-                channels: 2,
+                channels: 1,
                 sampleWidth: 2,
                 isFloat: false,
             });
         }
-        expect(audioOf(chunks)).toEqual(stereo);
+        expect(audioOf(chunks)).toEqual(mono);
     });
 
     it("keeps a resampled chunk as a single float WAV", async () => {

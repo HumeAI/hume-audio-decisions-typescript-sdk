@@ -40,7 +40,7 @@ export interface AudioChunk {
 
 export declare namespace iterAudioChunks {
     export interface Options {
-        /** For raw signed little-endian 16-bit bytes, specify 16000, 44100 or 48000 Hz and 1 or 2 channels. */
+        /** Raw signed 16-bit little-endian PCM at 16000, 44100 or 48000 Hz. With "none", PCM must be mono. */
         pcm?: PcmFormat;
         /**
          * The longest a chunk can be, in milliseconds, from 1 to 300000. A WAV chunk must also be at
@@ -81,7 +81,7 @@ export declare namespace iterAudioChunks {
          *    format but 64-bit floating point. Use it when that channel holds the speaker to judge.
          *    Mono audio is treated as by "mix". An MP3 file is cut as it is, so an MP3 file with more
          *    than one channel is rejected.
-         * 3. "none" cuts the audio as it is.
+         * 3. "none" cuts the audio as it is. Raw PCM must be mono with this setting.
          */
         downmixStrategy?: DownmixStrategy;
     }

@@ -941,9 +941,10 @@ describe("raw PCM", () => {
     for (const downmixStrategy of [undefined, "first_channel", "none"] as const) {
         it(`applies ${downmixStrategy ?? "default mix"} to single and chunked uploads`, async () => {
             const sent: Sent[] = [];
-            const file = new Uint8Array(32000 * 4);
+            const channels = downmixStrategy === "none" ? 1 : 2;
+            const file = new Uint8Array(32000 * channels * 2);
             for (let i = 0; i < file.length; i += 4) file.set([255, 255, 152, 58], i);
-            const upload = { request: REQUEST, file, pcm: { sampleRate: 16000, channels: 2 }, downmixStrategy };
+            const upload = { request: REQUEST, file, pcm: { sampleRate: 16000, channels }, downmixStrategy };
             const client = decisions(sent);
             await client.create(upload);
             expect((await client.createChunked({ ...upload, maxChunkMs: 1000 })).complete).toBe(true);
@@ -961,8 +962,8 @@ describe("raw PCM", () => {
                     expect(view.getFloat32(start, true)).toBeCloseTo(14999 / (Math.SQRT2 * 32768));
                 } else {
                     const unchanged = downmixStrategy === "none";
-                    expect(filePart(item).type).toBe(`audio/pcm;rate=16000;channels=${unchanged ? 2 : 1}`);
-                    expectBytes([data], [unchanged ? file.slice(0, frames * 4) : new Uint8Array(frames * 2).fill(255)]);
+                    expect(filePart(item).type).toBe("audio/pcm;rate=16000;channels=1");
+                    expectBytes([data], [unchanged ? file.slice(0, frames * 2) : new Uint8Array(frames * 2).fill(255)]);
                 }
             }
         });
@@ -973,6 +974,20 @@ describe("raw PCM", () => {
         const file = pcm(sampleRate * 4);
         await decisions(sent).create({ request: REQUEST, file, pcm: { sampleRate, channels: 2 } });
         expectBytes([await fileBytes(sent[0])], [await uploaded(wavFile({ data: file, sampleRate, channels: 2 }))]);
+    });
+
+    it("rejects stereo PCM without downmixing before sending", async () => {
+        const sent: Sent[] = [];
+        const client = decisions(sent);
+        const upload = {
+            request: REQUEST,
+            file: pcm(16000 * 4),
+            pcm: { sampleRate: 16000, channels: 2 },
+            downmixStrategy: "none" as const,
+        };
+        await expect(client.create(upload)).rejects.toThrow(/mono/);
+        await expect(client.createChunked({ ...upload, maxChunkMs: 1000 })).rejects.toThrow(/mono/);
+        expect(sent).toHaveLength(0);
     });
 
     it("rejects invalid metadata and partial frames before sending", async () => {

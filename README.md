@@ -49,9 +49,11 @@ The SDK cannot take a channel out of MP3 files, WAV files it cannot read, such a
 
 ### Raw PCM
 
-Pass headerless signed 16-bit little-endian samples as `file` and describe them with `pcm`. Set the sample rate to 16000, 44100, or 48000 Hz and the channel count to 1 or 2. For stereo, interleave left and right samples. Each frame must contain one sample per channel.
+Capture microphone audio in mono. The model uses one channel, and mono PCM uses half the bandwidth of stereo at the same sample rate. Pass headerless signed 16-bit little-endian samples as `file` and set the rate in `pcm` to 16000, 44100, or 48000 Hz. Pass a `Uint8Array` or a Node.js `Buffer`.
 
-Both `create` and `createChunked` mix PCM to 16 kHz mono by default. Set `downmixStrategy` to `"first_channel"` to select the first channel or `"none"` to upload the samples unchanged. Pass a `Uint8Array` or a Node.js `Buffer`.
+Both `create` and `createChunked` mix PCM to 16 kHz mono by default. If you already have interleaved stereo PCM, set `channels` to 2 and use the default mix or `downmixStrategy: "first_channel"` to keep only the left channel.
+
+The API accepts only mono raw PCM. To send samples unchanged, use `downmixStrategy: "none"` with mono input as shown below. The SDK rejects stereo PCM with this setting before upload. To send stereo unchanged, use a WAV file and omit `pcm`.
 
 ```typescript
 import { readFile } from "node:fs/promises";
@@ -61,7 +63,7 @@ const client = new DecisionsClient();
 const response = await client.decisions.create({
     request: { questions: { q: { type: "noul", instructions: "Is the speaker laughing?" } } },
     file: await readFile("clip.pcm"),
-    pcm: { sampleRate: 48000, channels: 2 },
+    pcm: { sampleRate: 48000, channels: 1 },
     downmixStrategy: "none",
 });
 console.log(response.runId);
