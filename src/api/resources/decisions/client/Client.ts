@@ -558,7 +558,7 @@ export class DecisionsClient {
      *
      * A request the API rejects, or whose connection fails, does not throw. Its error is recorded on the chunk's result, so check each result's `status`. A chunk whose audio could not be decoded (`audio_decode_failed`) fails alone and the remaining chunks are still sent, but only once an earlier chunk has succeeded; before then, the whole file is the likely cause, so the job stops. Any other error stops the job, and the chunks after it are recorded as not attempted, with no request sent and nothing billed. Rate limits and server errors are retried first, as for `create`, so a job stops on them only once the retries set by `requestOptions` run out. Aborting `requestOptions.abortSignal` does not record an error: iteration throws the `DecisionsError` that `create` throws when aborted, and no further chunk is sent.
      *
-     * @param request `request` is sent unchanged with every chunk. `file` is the recording, an MP3 or WAV file, and each chunk is uploaded with the filename and content type it gives. The other fields are the options of `iterAudioChunks`.
+     * @param request `request` is sent unchanged with every chunk. `file` is the recording, an MP3 or WAV file or raw bytes with `pcm`, and each chunk is uploaded with the filename and content type it gives. The other fields are the options of `iterAudioChunks`.
      * @param {DecisionsClient.RequestOptions} requestOptions - Request-specific configuration, applied to every chunk's request.
      * @returns Each chunk's position in the recording and its response or error, in the order of the chunks.
      *
@@ -599,7 +599,7 @@ export class DecisionsClient {
      *
      * A request the API rejects, or whose connection fails, does not reject. Its error is recorded on the chunk, and the responses already received are returned with it, so check `complete` before relying on the result. Aborting `requestOptions.abortSignal` rejects with the `DecisionsError` that `create` rejects with when aborted, and no further chunk is sent. To resume a job that stopped, pass the result's `resumeMs` as `startMs` to a new job with the same `endMs`. Chunks that failed before the stop because their audio could not be decoded are not sent again, so the new job's `complete` covers only the range it sent.
      *
-     * @param request `request` is sent unchanged with every chunk. `file` is the recording, an MP3 or WAV file, and each chunk is uploaded with the filename and content type it gives. The other fields are the options of `iterAudioChunks`.
+     * @param request `request` is sent unchanged with every chunk. `file` is the recording, an MP3 or WAV file or raw bytes with `pcm`, and each chunk is uploaded with the filename and content type it gives. The other fields are the options of `iterAudioChunks`.
      * @param {DecisionsClient.RequestOptions} requestOptions - Request-specific configuration, applied to every chunk's request.
      * @returns Each chunk's position in the recording and its response or error, in the order of the chunks.
      *

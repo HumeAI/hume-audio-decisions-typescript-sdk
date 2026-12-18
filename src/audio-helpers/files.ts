@@ -2,8 +2,9 @@
 
 import type { DecisionsUpload } from "../api/resources/decisions/client/requests/DecisionsUpload.js";
 import { toMultipartDataPart, type Uploadable } from "../core/file/index.js";
+import { checkChoice } from "./checks.js";
 import { checkDownmixStrategy, type DownmixStrategy, downmixWav, sendingOf } from "./downmix.js";
-import { wavChunk } from "./wav.js";
+import { samplesWav, type WavAudio, wavChunk } from "./wav.js";
 
 interface ReadFile {
     readonly data: Uint8Array;
@@ -11,7 +12,16 @@ interface ReadFile {
     readonly contentType: string | undefined;
 }
 
+export interface PcmFormat {
+    /** Sample rate in Hz. */
+    sampleRate: number;
+    /** One channel, or two interleaved channels with "mix" or "first_channel". */
+    channels: number;
+}
+
 export interface DownmixOptions {
+    /** Raw signed 16-bit little-endian PCM at 16000, 44100 or 48000 Hz. With "none", PCM must be mono. */
+    pcm?: PcmFormat;
     /**
      * How a WAV file is mixed down before it is sent: "mix", the default, mixes it the way the API
      * does, so the model hears the same audio; "first_channel" keeps only the first channel; and
@@ -48,10 +58,17 @@ export async function readFile(file: Uploadable): Promise<ReadFile> {
  * with a DecisionsError if `signal` aborts during the mixdown.
  */
 export async function downmixUpload(
-    { downmixStrategy, ...upload }: DecisionsUpload & DownmixOptions,
+    { downmixStrategy, pcm, ...upload }: DecisionsUpload & DownmixOptions,
     signal?: AbortSignal,
 ): Promise<DecisionsUpload> {
     const strategy = checkDownmixStrategy(downmixStrategy);
+    if (pcm !== undefined) {
+        const { data, wav, filename, contentType } = await preparePcm(upload.file, pcm, strategy, signal);
+        return {
+            ...upload,
+            file: { data: wav.isFloat ? wavChunk(data, wav, 0, wav.sampleCount) : data, filename, contentType },
+        };
+    }
     if (strategy === "none") {
         return upload;
     }
@@ -59,6 +76,35 @@ export async function downmixUpload(
     const { data, filename, contentType } = await readFile(upload.file);
     // A stream that has been read cannot always be read again, so what was read is sent instead.
     return { ...upload, file: { data: await downmixFile(data, strategy, signal), filename, contentType } };
+}
+
+/** Plan from the sample buffer itself, without a WAV header or a second copy. */
+export async function preparePcm(
+    file: Uploadable,
+    pcm: PcmFormat,
+    strategy: DownmixStrategy,
+    signal?: AbortSignal,
+): Promise<ReadFile & { wav: WavAudio }> {
+    if (!(file instanceof Uint8Array)) {
+        throw new TypeError("For PCM, pass file as a Uint8Array or Buffer.");
+    }
+    const sampleRate = checkChoice("pcm.sampleRate", pcm?.sampleRate, [16000, 44100, 48000]);
+    const channels = checkChoice("pcm.channels", pcm?.channels, [1, 2]);
+    if (channels === 2 && strategy === "none") {
+        throw new RangeError('Raw PCM uploads require mono audio. Use downmixStrategy: "mix" or send a stereo WAV.');
+    }
+    const data = asUint8Array(file);
+    const sampleCount = data.length / (2 * channels);
+    if (!sampleCount || !Number.isInteger(sampleCount)) {
+        throw new RangeError("PCM must contain complete, nonempty frames of one 16-bit sample per channel.");
+    }
+    const source = samplesWav({ channels, sampleRate, sampleWidth: 2, isFloat: false, sampleCount });
+    const mixed = (await downmixWav(data, source, strategy, signal, true)) ?? { data, wav: source };
+    // A mix can exceed full scale. Keep it in a float WAV, never label it as raw int16.
+    const { wav } = mixed;
+    return wav.isFloat
+        ? { ...mixed, filename: "audio.wav", contentType: "audio/wav" }
+        : { ...mixed, filename: "audio.pcm", contentType: `audio/pcm;rate=${wav.sampleRate};channels=${wav.channels}` };
 }
 
 async function downmixFile(
