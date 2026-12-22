@@ -12,21 +12,11 @@
 <dl>
 <dd>
 
-Asks questions about one or more audio files and returns an answer to each, with the `run_id` of the model run that produced them. Each answer estimates how human raters would respond, so you choose the thresholds for acting on it.
+Asks questions about one audio file and returns an answer to each, with the `run_id` of the model run that produced them. Each answer estimates how human raters would respond, so you choose the thresholds for acting on it.
 
 All the questions in a request are answered together, so an answer can change when other questions are added, removed or reordered. To compare answers across recordings, send the same questions in the same order. To ask the same questions about many files, send one request per file.
 
-## Several files
-
-To compare files, upload each MP3 or WAV file in a part you name, in place of the `file` part, and mark where each one plays by writing its part name in double braces, such as `{{take_a}}`. A marker can go in a question's `instructions`, in a `noul` question's `true` or `false`, or be the whole `description` of a `choice` option, which makes the file that option.
-
-```bash
-curl https://api.cloud.hume.ai/v0/decisions/file \
-  -H "X-Hume-Api-Key: $HUME_API_KEY" \
-  -F 'request={"questions":{"natural":{"type":"choice","instructions":"Which take sounds more natural?","criteria":[{"name":"take_a","description":"{{take_a}}"},{"name":"take_b","description":"{{take_b}}"}]}}};type=application/json' \
-  -F take_a=@take_a.wav \
-  -F take_b=@take_b.wav
-```
+This method sends one file. The API can also compare several files in one request, which this SDK does not support yet. To do that, call the API over HTTP: https://dev.hume.ai/audio-decisions/docs/comparing-audio
 </dd>
 </dl>
 </dd>
@@ -42,6 +32,7 @@ curl https://api.cloud.hume.ai/v0/decisions/file \
 
 ```typescript
 await client.decisions.create({
+    file: fs.createReadStream("/path/to/your/file"),
     request: {
         context: "A simulated test call in which a voice AI agent helps a caller reschedule an appointment. Both voices are synthetic, and the agent speaks first.",
         questions: {

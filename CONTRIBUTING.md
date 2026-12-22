@@ -77,13 +77,14 @@ Some of the SDK is written by hand rather than generated:
 1. `src/audio-helpers`, `tests/audio-helpers`, `tests/responses.test.ts`, `README.md`, `LICENSE` and this file, which are listed in `.fernignore`.
 2. These changes to generated files:
    1. The `./audio-helpers` entry in `exports` in `package.json`.
-   2. In `src/api/resources/decisions/client/Client.ts`, the `downmixStrategy` option of `create` and its `UnsupportedAudioError` line under `@throws`, and the `createChunked` and `iterCreateChunked` methods.
-   3. The ffmpeg install step in the test job in `.github/workflows/ci.yml`.
-   4. The publish job in `.github/workflows/ci.yml`.
-   5. In `src/core/fetcher/makeRequest.ts`, `redirect: "manual"`, so that a redirect is never followed.
-   6. In `src/core/fetcher/Fetcher.ts`, only a `2xx` status is a success, and a body that is not a JSON object is reported as `non-json` with its raw text, whatever the status. This relies on every endpoint answering with a JSON object. It also edits the tests of these responses in `tests/unit/fetcher/Fetcher.test.ts` and `tests/unit/fetcher/logging.test.ts`.
+   2. In `src/api/resources/decisions/client/Client.ts`, the `downmixStrategy` and `pcm` options of `create` and its `UnsupportedAudioError` line under `@throws`, and the `createChunked` and `iterCreateChunked` methods.
+   3. In `requests/DecisionsUpload.ts` beside it, `file` is required. The documentation of `create` there and in `reference.md` says that the SDK sends one file.
+   4. The ffmpeg install step in the test job in `.github/workflows/ci.yml`.
+   5. The publish job in `.github/workflows/ci.yml`.
+   6. In `src/core/fetcher/makeRequest.ts`, `redirect: "manual"`, so that a redirect is never followed.
+   7. In `src/core/fetcher/Fetcher.ts`, only a `2xx` status is a success, and a body that is not a JSON object is reported as `non-json` with its raw text, whatever the status. This relies on every endpoint answering with a JSON object. It also edits the tests of these responses in `tests/unit/fetcher/Fetcher.test.ts` and `tests/unit/fetcher/logging.test.ts`.
 
-Regeneration rewrites the generated files. Fern Replay applies the committed changes to them again and records them in `.fern/replay.lock`, but check each regeneration for them. The tests in `tests/audio-helpers` fail if the `exports` entry, the changes to `Client.ts` or the ffmpeg step is missing, and `tests/responses.test.ts` fails if a change to the fetcher is, while nothing fails if the publish job is lost.
+Regeneration rewrites the generated files. Fern Replay applies the committed changes to them again and records them in `.fern/replay.lock`, but check each regeneration for them. The tests in `tests/audio-helpers` fail if the `exports` entry, the changes to `Client.ts`, the ffmpeg step or the checks in the publish job are missing, `tests/responses.test.ts` fails if a change to the fetcher is, and the build fails if `file` is optional.
 
 ### Merging Pull Requests
 
@@ -92,7 +93,9 @@ Pull requests are merged by squash or rebase. The method decides what Fern Repla
 1. Squash-merge a pull request that changes generated files, so that Replay records the change as one patch on top of the current generation.
 2. Squash-merge a regeneration pull request, which Fern opens from a `fern-bot/` branch, when it passes as Fern opened it.
 3. When a regeneration drops or breaks a change, push the fix to the regeneration branch as a commit of its own and rebase-merge the pull request. Rebasing keeps the fix as your commit, which Replay records at the next regeneration. Squashing would fold it into a commit that GitHub can credit to Fern's bot, and the next regeneration would lose it.
-4. When a regeneration pull request reports a conflict, resolve it on the regeneration branch and run `fern replay resolve`, which records the resolved changes in `.fern/replay.lock` and commits them. Push that commit, and the pull request can then be squash-merged.
+4. When a regeneration pull request reports a conflict, resolve it on the regeneration branch and run `fern replay resolve`, which records the resolved changes in `.fern/replay.lock` and commits them. Check the patches it records: it can store one that repeats part of a file, and it leaves out files that no patch in the lock names. Each hand-changed file should have one patch, equal to its diff from the `[fern-generated]` commit. Push that commit, and the pull request can then be squash-merged.
+5. Merge a regeneration pull request soon after fixing it. The next change to the API definition force-pushes its branch, which drops the fixes.
+6. Set a version that is not a patch bump with the `version` input of the Generate Audio Decisions TypeScript SDK workflow in `HumeAI/fern-config`, not by editing it here. Replay records an edited version as a hand-made change, which conflicts at every regeneration.
 
 ### How to Customize
 
