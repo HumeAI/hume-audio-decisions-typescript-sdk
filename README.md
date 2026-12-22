@@ -159,7 +159,7 @@ const request: Decisions.DecisionsRequest = {
 };
 ```
 
-All the questions in a request are answered in one model inference, so an answer can change when other questions are added, removed, or reordered. Ask every question about a recording in one request, and to compare answers across recordings, send the same questions in the same order. [Writing questions](https://dev.hume.ai/audio-decisions/docs/writing-questions) covers how to word instructions and criteria.
+All the questions in a request are answered together, so an answer can change when other questions are added, removed, or reordered. Ask every question about a recording in one request, and to compare answers across recordings, send the same questions in the same order. [Writing questions](https://dev.hume.ai/audio-decisions/docs/writing-questions) covers how to word instructions and criteria.
 
 ## Reading answers
 
