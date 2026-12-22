@@ -6,7 +6,7 @@ import type * as Decisions from "../index.js";
  * Asks a yes or no question. Optionally, say what counts as yes or no in `criteria`.
  */
 export interface NoulQuestion {
-    /** The question, written in natural language. */
+    /** The question, written in natural language. In a request with several files, it can mark one file, such as `{{take_a}}`, which plays at that point in the text. */
     instructions: string;
     criteria?: Decisions.NoulCriteria;
 }

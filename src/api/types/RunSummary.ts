@@ -3,7 +3,7 @@
 import type * as Decisions from "../index.js";
 
 /**
- * One model inference, as the list returns it.
+ * One run, as the list returns it.
  */
 export interface RunSummary {
     /** The run's ID: the `run_id` of a decisions response. */

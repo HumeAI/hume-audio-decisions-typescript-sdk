@@ -39,9 +39,11 @@ import type * as Decisions from "../../../../index.js";
  *     }
  */
 export interface InputTokensRequest {
-    /** The duration of the audio file the decisions request would send, in milliseconds. A duration under 1 second is rejected with `audio_too_short`, and one over 5 minutes with `audio_too_long`. */
-    audioDurationMs: number;
-    /** Background information the model considers alongside the audio, such as the setting or who is speaking. */
+    /** For a request with one file, uploaded as `file`: its duration in milliseconds. A duration under 1 second is rejected with `audio_too_short`, and one over 5 minutes with `audio_too_long`. */
+    audioDurationMs?: number;
+    /** For a request with several files: the duration of each, keyed by the name of the part it would be uploaded in. An error in one file names it in `param`, such as `/files/take_a`. */
+    files?: Record<string, Decisions.FileDuration>;
+    /** Background information the model considers alongside the audio, such as the setting or who is speaking. It cannot mark a file. */
     context?: string;
     questions: Decisions.Questions;
 }

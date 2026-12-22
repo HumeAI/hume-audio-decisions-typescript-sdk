@@ -29,13 +29,14 @@ export class RunsClient {
     /**
      * Your organization's runs, newest first, one page at a time. The filters combine.
      *
-     * A run is one model inference. A successful decisions request is recorded as a run, which can take a moment to appear in this list, and under heavy load may not be recorded. A decisions request that fails before its input reaches the model, including every request rejected with a `4xx` status, has none.
+     * A run is one decisions request that reached the model. A successful decisions request is recorded as a run, which can take a moment to appear in this list, and under heavy load may not be recorded. A decisions request that fails before its input reaches the model, including every request rejected with a `4xx` status, has none.
      *
      * @param {Decisions.ListRunsRequest} request
      * @param {RunsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link Decisions.BadRequestError}
      * @throws {@link Decisions.UnauthorizedError}
+     * @throws {@link Decisions.PaymentRequiredError}
      * @throws {@link Decisions.ForbiddenError}
      * @throws {@link Decisions.TooManyRequestsError}
      * @throws {@link Decisions.InternalServerError}
@@ -135,6 +136,17 @@ export class RunsClient {
                         }),
                         _response.rawResponse,
                     );
+                case 402:
+                    throw new Decisions.PaymentRequiredError(
+                        serializers.Error_.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
                 case 403:
                     throw new Decisions.ForbiddenError(
                         serializers.Error_.parseOrThrow(_response.error.body, {
@@ -198,6 +210,7 @@ export class RunsClient {
      * @param {RunsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link Decisions.UnauthorizedError}
+     * @throws {@link Decisions.PaymentRequiredError}
      * @throws {@link Decisions.ForbiddenError}
      * @throws {@link Decisions.NotFoundError}
      * @throws {@link Decisions.TooManyRequestsError}
@@ -263,6 +276,17 @@ export class RunsClient {
                 case 401:
                     throw new Decisions.UnauthorizedError(
                         serializers.GatewayError.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
+                case 402:
+                    throw new Decisions.PaymentRequiredError(
+                        serializers.Error_.parseOrThrow(_response.error.body, {
                             unrecognizedObjectKeys: "passthrough",
                             allowUnrecognizedUnionMembers: true,
                             allowUnrecognizedEnumValues: true,

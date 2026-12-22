@@ -12,6 +12,9 @@ export const ErrorCode: core.serialization.Schema<serializers.ErrorCode.Raw, Dec
         "audio_format_unsupported",
         "audio_too_short",
         "audio_too_long",
+        "marker_limit_exceeded",
+        "audio_position_unsupported",
+        "max_tokens_exceeded",
         "invalid_request",
         "payment_required",
         "forbidden",
@@ -30,6 +33,9 @@ export declare namespace ErrorCode {
         | "audio_format_unsupported"
         | "audio_too_short"
         | "audio_too_long"
+        | "marker_limit_exceeded"
+        | "audio_position_unsupported"
+        | "max_tokens_exceeded"
         | "invalid_request"
         | "payment_required"
         | "forbidden"

@@ -3,11 +3,11 @@
 import type * as Decisions from "../index.js";
 
 /**
- * Asks which of two or more unordered options applies.
+ * Asks which of two or more unordered options applies. The question can hold up to 2,000 characters in total, counting `instructions` and every option's `name` and `description`. A question over the total is rejected with `question_invalid`.
  */
 export interface ChoiceQuestion {
-    /** The question, written in natural language. */
+    /** The question, written in natural language. In a request with several files, it can mark one file, such as `{{take_a}}`, which plays at that point in the text. */
     instructions: string;
-    /** The options, presented to the model in the order listed. A question with fewer than two options or more than 20, or with duplicate names, is rejected with `question_invalid`. */
+    /** The options, presented to the model in the order listed. A question with fewer than two options or more than 20, or with duplicate names, is rejected with `question_invalid`. Options that are files come before options that are text. */
     criteria: Decisions.Criterion[];
 }
