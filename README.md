@@ -263,7 +263,7 @@ Each chunk's `startMs` and `endMs` give where it starts and ends in the recordin
 1. Use 300000, the longest chunk the API accepts, for the fewest requests.
 2. Use shorter chunks for answers about shorter stretches of the call. A `noul` or `score` answer describes its whole chunk, so with 60000 ms chunks each answer covers at most one minute.
 
-By default, the recording is cut into the fewest chunks that fit, of equal length, so the last chunk is not a short remainder: a 32-minute call at 300000 ms becomes 7 chunks of about 4 minutes 34 seconds, not 6 of 5 minutes and 1 of 2 minutes. Pass `split: "fixed"` when chunks must be the same length in every recording, for example to count per 5 minutes across calls. Every chunk is then `maxChunkMs` long except the last, which holds what remains and is billed like any other.
+By default, the SDK divides the recording as evenly as possible into the fewest chunks that fit. A 32-minute WAV file at 300000 ms gives 7 chunks of about 4 minutes 34 seconds each. With `split: "fixed"`, the SDK fills each chunk up to `maxChunkMs` where the format allows. The same WAV file gives 6 chunks of 5 minutes and a final 2-minute chunk. Each request is billed separately.
 
 A WAV recording takes its duration divided by `maxChunkMs` requests, rounded up: a 32-minute call takes 7 at 300000 ms and 32 at 60000 ms. Each chunk must also fit the API's limit of 25,000,000 bytes per request. With the default `downmixStrategy`, 5 minutes of mono or stereo WAV always fits. A file that does not fit is cut into shorter chunks that do, so 16-bit stereo sent with `downmixStrategy: "none"` is cut into chunks of at most 136054 ms at 44.1 kHz and 124999 ms at 48 kHz. With `split: "fixed"`, `createChunked` instead rejects with a `RangeError` naming the largest `maxChunkMs` that fits, before it sends anything.
 
@@ -355,7 +355,11 @@ In both cases, pass the same `endMs` as the job that stopped. Chunks that failed
 
 ### Sending chunks yourself
 
-`iterAudioChunks` in `@humeai/audio-decisions/audio-helpers` cuts a recording the same way, mixdown included, and yields each chunk's bytes with its `startMs` and `endMs`. For raw PCM input, pass `pcm` to `iterAudioChunks`. Each `chunk.data` is a WAV file whose header describes the samples after any mixdown. When sending it to `create`, omit `pcm` and set `downmixStrategy: "none"` to avoid mixing it again.
+`iterAudioChunks` in `@humeai/audio-decisions/audio-helpers` yields each standalone chunk's bytes and its `startMs` and `endMs` after any mixdown.
+
+For FLAC, standalone cuts can differ from upload cuts. A standalone chunk can be shorter than one second, so sending it to `create` can return `audio_too_short`. Use `createChunked` or `iterCreateChunked` to enforce the one-second minimum and choose frame boundaries you can resume from.
+
+For raw PCM input, pass `pcm` to `iterAudioChunks`. Each `chunk.data` is a WAV file whose header describes the samples after any mixdown. When sending it to `create`, omit `pcm` and set `downmixStrategy: "none"` to avoid mixing it again.
 
 To send several chunks at a time:
 

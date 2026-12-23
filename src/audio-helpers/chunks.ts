@@ -60,8 +60,8 @@ export declare namespace iterAudioChunks {
          */
         endMs?: number;
         /**
-         * "even" for the fewest chunks of equal length, or "fixed" for chunks of `maxChunkMs` with a
-         * shorter last chunk. Defaults to "even".
+         * "even" (default) balances chunk lengths. "fixed" fills each chunk up to `maxChunkMs`
+         * where the format allows.
          */
         split?: ChunkSplit;
         /**
@@ -121,10 +121,8 @@ type Cut = [start: number, end: number];
  * 1. "even", the default, cuts the fewest chunks that fit, of equal length, so that the last chunk
  *    is not a short remainder: 10 minutes and 1 second at a `maxChunkMs` of 300000 is cut into 3
  *    chunks of about 200 seconds.
- * 2. "fixed" makes every chunk `maxChunkMs` long except the last, which holds what remains: the
- *    same recording is cut into 2 chunks of 5 minutes and 1 of 1 second. The last chunk is billed
- *    for its context and questions like any other, however short it is. Use it when chunks must be
- *    the same length across recordings.
+ * 2. "fixed" fills each chunk up to `maxChunkMs` where the format allows. For a WAV file,
+ *    the same example gives two 5-minute chunks and one 1-second chunk.
  *
  * No chunk is empty. Cuts fall where the format allows, as described below, so `startMs` and
  * `endMs` on each chunk give where it actually starts and ends.
@@ -161,8 +159,11 @@ type Cut = [start: number, end: number];
  *    then measured from where a player starts the whole file, so the first chunk starts before 0,
  *    by about 25 ms for a typical 44.1 kHz file, and the last ends where the player stops.
  *
- * 3. Native FLAC is cut at the nearest frame boundaries, without overlap or re-encoding.
+ * 3. Native FLAC is cut at frame boundaries, without overlap or re-encoding.
  *    Each chunk has its own stream header and omits file tags.
+ *    Standalone FLAC chunks can be shorter than one second. For uploads, `createChunked`
+ *    and `iterCreateChunked` can choose different cuts to enforce the one-second minimum
+ *    and ensure retries resume at the same frame.
  *
  * 4. Raw PCM is cut like WAV. Each chunk includes a WAV header describing its samples after
  *    mixdown. Pass `chunk.data` to `create` without `pcm` and with `downmixStrategy: "none"`.
