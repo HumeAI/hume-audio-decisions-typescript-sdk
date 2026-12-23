@@ -116,6 +116,6 @@ import type * as Decisions from "../../../../index.js";
  */
 export interface DecisionsUpload {
     request: Decisions.DecisionsRequest;
-    /** The audio file, MP3 or WAV, in a part named `file`. */
-    file: core.file.Uploadable;
+    /** The audio of a request with one file: an MP3, WAV, or raw mono PCM recording. For PCM, set the part’s content type to `audio/pcm` with `rate` and `channels=1`. Do not send it with named files. */
+    file?: core.file.Uploadable | undefined;
 }

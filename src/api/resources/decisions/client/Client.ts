@@ -44,6 +44,19 @@ export class DecisionsClient {
      *
      * This method sends one file. The API can also compare several files in one request, which this SDK does not support yet. To do that, call the API over HTTP: https://dev.hume.ai/audio-decisions/docs/comparing-audio
      *
+     * Send MP3, WAV, or raw mono PCM in the `file` part. For raw PCM, set the `file` part's `Content-Type` to `audio/pcm` with both `rate` (16000, 44100, or 48000 Hz) and `channels=1`. Send headerless signed 16-bit little-endian mono samples. Capture microphone audio in mono. The model uses one channel, and mono PCM uses half the bandwidth of stereo at the same sample rate. For stereo recordings, downmix to mono before sending raw PCM or upload a WAV or MP3 file. Setting `channels=1` alone does not convert stereo samples to mono.
+     *
+     * This example sends `clip.pcm`, a mono recording at 16 kHz.
+     *
+     * ```bash
+     * curl https://api.cloud.hume.ai/v0/decisions/file \
+     *   -H "X-Hume-Api-Key: $HUME_API_KEY" \
+     *   -F 'request={"questions":{"q":{"type":"noul","instructions":"Is the speaker laughing?"}}};type=application/json' \
+     *   -F 'file=@clip.pcm;type=audio/pcm;rate=16000;channels=1'
+     * ```
+     *
+     * ## Several files
+     *
      * @param {Decisions.DecisionsUpload} request
      * @param {DecisionsClient.RequestOptions} requestOptions - Request-specific configuration.
      *

@@ -114,14 +114,20 @@ generations:
     cli_version: unknown
     generator_versions:
       fernapi/fern-typescript-sdk: 3.108.0
-current_generation: 927a75ebe8b82549658dda5f6d9f99ea98049868
+  - commit_sha: d3ce3f0310d80ca811475b0488472121f29cc599
+    tree_hash: 4b6b46958ee17d661943ed644f75577fb0bda798
+    timestamp: 2026-12-23T19:22:40.363Z
+    cli_version: unknown
+    generator_versions:
+      fernapi/fern-typescript-sdk: 3.108.0
+current_generation: d3ce3f0310d80ca811475b0488472121f29cc599
 patches:
   - id: patch-533314c3
     content_hash: sha256:533314c39b2aded39fa4305e3e7f210f2ed96642a8ff5f1f134a5579882161cb
     original_commit: 9b37cd531065801be38abacda2412f6236d9e1bc
     original_message: Publish only from version tags that match the package version, using trusted publishing through a registry environment
     original_author: zach <zachary.greathouse@hume.ai>
-    base_generation: 927a75ebe8b82549658dda5f6d9f99ea98049868
+    base_generation: d3ce3f0310d80ca811475b0488472121f29cc599
     files:
       - .github/workflows/ci.yml
     patch_content: |+
@@ -280,17 +286,18 @@ patches:
                       npm publish --access public
                     fi
                   fi
+    user_owned: true
   - id: patch-d304006e
     content_hash: sha256:d304006eecde2d91ae8223b3bd47ff42d5e5959ea3d50165fc51efc91de5db7c
     original_commit: 8e21e49062335fd40aaf510acd740283756e42d5
     original_message: Add helpers that send long recordings in chunks and mix WAV down to 16 kHz mono (#14)
     original_author: Zachary Greathouse <26175515+zgreathouse@users.noreply.github.com>
-    base_generation: 927a75ebe8b82549658dda5f6d9f99ea98049868
+    base_generation: d3ce3f0310d80ca811475b0488472121f29cc599
     files:
       - package.json
     patch_content: |
       diff --git a/package.json b/package.json
-      index 1ea2586..ca88d34 100644
+      index e323eac..e73082a 100644
       --- a/package.json
       +++ b/package.json
       @@ -56,6 +56,17 @@
@@ -315,7 +322,7 @@ patches:
       package.json: |
         {
             "name": "@humeai/audio-decisions",
-            "version": "0.3.2",
+            "version": "0.3.4",
             "private": false,
             "repository": {
                 "type": "git",
@@ -429,17 +436,18 @@ patches:
             "description": "A TypeScript SDK for the Audio Decisions API",
             "homepage": "https://dev.hume.ai/audio-decisions/docs/overview"
         }
+    user_owned: true
   - id: patch-2a308f07
-    content_hash: sha256:2a308f07fe8234673290ceb65e040bf76ea5ebdc331f9f67c57a4f865aa82d1c
+    content_hash: sha256:f4bb2dc1c2c2dafdb9abea8f74b414b185c68b508dea4f1581df0520383c864c
     original_commit: b5d52623de56e6f596268f5665e1d3753f27fa25
     original_message: Restore the hand-made changes the regeneration broke
     original_author: Jacob Metrick <jacob@hume.ai>
-    base_generation: 927a75ebe8b82549658dda5f6d9f99ea98049868
+    base_generation: d3ce3f0310d80ca811475b0488472121f29cc599
     files:
       - reference.md
     patch_content: |
       diff --git a/reference.md b/reference.md
-      index 8700bd6..a151460 100644
+      index 634b021..3900370 100644
       --- a/reference.md
       +++ b/reference.md
       @@ -12,21 +12,11 @@
@@ -451,22 +459,22 @@ patches:
        
        All the questions in a request are answered together, so an answer can change when other questions are added, removed or reordered. To compare answers across recordings, send the same questions in the same order. To ask the same questions about many files, send one request per file.
        
-      -## Several files
+      -## Audio
       -
-      -To compare files, upload each MP3 or WAV file in a part you name, in place of the `file` part, and mark where each one plays by writing its part name in double braces, such as `{{take_a}}`. A marker can go in a question's `instructions`, in a `noul` question's `true` or `false`, or be the whole `description` of a `choice` option, which makes the file that option.
+      -Send MP3, WAV, or raw mono PCM in the `file` part. For raw PCM, set the `file` part's `Content-Type` to `audio/pcm` with both `rate` (16000, 44100, or 48000 Hz) and `channels=1`. Send headerless signed 16-bit little-endian mono samples. Capture microphone audio in mono. The model uses one channel, and mono PCM uses half the bandwidth of stereo at the same sample rate. For stereo recordings, downmix to mono before sending raw PCM or upload a WAV or MP3 file. Setting `channels=1` alone does not convert stereo samples to mono.
+      -
+      -This example sends `clip.pcm`, a mono recording at 16 kHz.
       -
       -```bash
       -curl https://api.cloud.hume.ai/v0/decisions/file \
       -  -H "X-Hume-Api-Key: $HUME_API_KEY" \
-      -  -F 'request={"questions":{"natural":{"type":"choice","instructions":"Which take sounds more natural?","criteria":[{"name":"take_a","description":"{{take_a}}"},{"name":"take_b","description":"{{take_b}}"}]}}};type=application/json' \
-      -  -F take_a=@take_a.wav \
-      -  -F take_b=@take_b.wav
-      -```
+      -  -F 'request={"questions":{"q":{"type":"noul","instructions":"Is the speaker laughing?"}}};type=application/json' \
+      -  -F 'file=@clip.pcm;type=audio/pcm;rate=16000;channels=1'
       +This method sends one file. The API can also compare several files in one request, which this SDK does not support yet. To do that, call the API over HTTP: https://dev.hume.ai/audio-decisions/docs/comparing-audio
-       </dd>
-       </dl>
-       </dd>
-      @@ -42,6 +32,7 @@ curl https://api.cloud.hume.ai/v0/decisions/file \
+       ```
+       
+       ## Several files
+      @@ -55,6 +45,7 @@ curl https://api.cloud.hume.ai/v0/decisions/file \
        
        ```typescript
        await client.decisions.create({
@@ -495,6 +503,19 @@ patches:
         All the questions in a request are answered together, so an answer can change when other questions are added, removed or reordered. To compare answers across recordings, send the same questions in the same order. To ask the same questions about many files, send one request per file.
 
         This method sends one file. The API can also compare several files in one request, which this SDK does not support yet. To do that, call the API over HTTP: https://dev.hume.ai/audio-decisions/docs/comparing-audio
+        ```
+
+        ## Several files
+
+        To compare files, upload each MP3 or WAV file in a part you name, in place of the `file` part, and mark where each one plays by writing its part name in double braces, such as `{{take_a}}`. A marker can go in a question's `instructions`, in a `noul` question's `true` or `false`, or be the whole `description` of a `choice` option, which makes the file that option.
+
+        ```bash
+        curl https://api.cloud.hume.ai/v0/decisions/file \
+          -H "X-Hume-Api-Key: $HUME_API_KEY" \
+          -F 'request={"questions":{"natural":{"type":"choice","instructions":"Which take sounds more natural?","criteria":[{"name":"take_a","description":"{{take_a}}"},{"name":"take_b","description":"{{take_b}}"}]}}};type=application/json' \
+          -F take_a=@take_a.wav \
+          -F take_b=@take_b.wav
+        ```
         </dd>
         </dl>
         </dd>
@@ -805,17 +826,18 @@ patches:
         </dl>
         </details>
 
+    user_owned: true
   - id: patch-0a3355a9
-    content_hash: sha256:0a3355a91a6a805e7c5be1c3d6a53321cca2b0975bc26cec910c1a718342bb2f
+    content_hash: sha256:8a7f1a6747f4973a9b79861a26fd30e6f8a187f68ab02efd2181f6abcccf9087
     original_commit: 3aac7fcc6e681e43792f1716d73c35672722d715
     original_message: Support raw PCM16 in create and createChunked (#28)
     original_author: garrettbo <92388002+garrettbo@users.noreply.github.com>
-    base_generation: 927a75ebe8b82549658dda5f6d9f99ea98049868
+    base_generation: d3ce3f0310d80ca811475b0488472121f29cc599
     files:
       - src/api/resources/decisions/client/Client.ts
     patch_content: |
       diff --git a/src/api/resources/decisions/client/Client.ts b/src/api/resources/decisions/client/Client.ts
-      index 407c38d..eac0eaf 100644
+      index a689a9f..cbdf659 100644
       --- a/src/api/resources/decisions/client/Client.ts
       +++ b/src/api/resources/decisions/client/Client.ts
       @@ -1,5 +1,13 @@
@@ -841,7 +863,7 @@ patches:
         */
        export class DecisionsClient {
            protected readonly _options: NormalizedClientOptionsWithAuth<DecisionsClient.Options>;
-      @@ -30,21 +38,11 @@ export class DecisionsClient {
+      @@ -30,11 +38,11 @@ export class DecisionsClient {
            }
        
            /**
@@ -850,8 +872,15 @@ patches:
             *
             * All the questions in a request are answered together, so an answer can change when other questions are added, removed or reordered. To compare answers across recordings, send the same questions in the same order. To ask the same questions about many files, send one request per file.
             *
-      -     * ## Several files
-      -     *
+      -     * ## Audio
+      +     * This method sends one file. The API can also compare several files in one request, which this SDK does not support yet. To do that, call the API over HTTP: https://dev.hume.ai/audio-decisions/docs/comparing-audio
+            *
+            * Send MP3, WAV, or raw mono PCM in the `file` part. For raw PCM, set the `file` part's `Content-Type` to `audio/pcm` with both `rate` (16000, 44100, or 48000 Hz) and `channels=1`. Send headerless signed 16-bit little-endian mono samples. Capture microphone audio in mono. The model uses one channel, and mono PCM uses half the bandwidth of stereo at the same sample rate. For stereo recordings, downmix to mono before sending raw PCM or upload a WAV or MP3 file. Setting `channels=1` alone does not convert stereo samples to mono.
+            *
+      @@ -49,16 +57,6 @@ export class DecisionsClient {
+            *
+            * ## Several files
+            *
       -     * To compare files, upload each MP3 or WAV file in a part you name, in place of the `file` part, and mark where each one plays by writing its part name in double braces, such as `{{take_a}}`. A marker can go in a question's `instructions`, in a `noul` question's `true` or `false`, or be the whole `description` of a `choice` option, which makes the file that option.
       -     *
       -     * ```bash
@@ -861,11 +890,11 @@ patches:
       -     *   -F take_a=@take_a.wav \
       -     *   -F take_b=@take_b.wav
       -     * ```
-      +     * This method sends one file. The API can also compare several files in one request, which this SDK does not support yet. To do that, call the API over HTTP: https://dev.hume.ai/audio-decisions/docs/comparing-audio
-            *
+      -     *
             * @param {Decisions.DecisionsUpload} request
             * @param {DecisionsClient.RequestOptions} requestOptions - Request-specific configuration.
-      @@ -60,10 +58,12 @@ export class DecisionsClient {
+            *
+      @@ -73,10 +71,12 @@ export class DecisionsClient {
             * @throws {@link Decisions.ServiceUnavailableError}
             * @throws {@link errors.DecisionsError}
             * @throws {@link errors.DecisionsTimeoutError}
@@ -878,7 +907,7 @@ patches:
             *         request: {
             *             context: "A simulated test call in which a voice AI agent helps a caller reschedule an appointment. Both voices are synthetic, and the agent speaks first.",
             *             questions: {
-      @@ -101,6 +101,7 @@ export class DecisionsClient {
+      @@ -114,6 +114,7 @@ export class DecisionsClient {
             * @example
             *     import { createReadStream } from "fs";
             *     await client.decisions.create({
@@ -886,7 +915,7 @@ patches:
             *         request: {
             *             context: "Speech generated by an instruction-following text-to-speech model. The prompt asked for a whispered read.",
             *             questions: {
-      @@ -115,6 +116,7 @@ export class DecisionsClient {
+      @@ -128,6 +129,7 @@ export class DecisionsClient {
             * @example
             *     import { createReadStream } from "fs";
             *     await client.decisions.create({
@@ -894,7 +923,7 @@ patches:
             *         request: {
             *             context: "A clip from a licensed corpus of scripted speech by consenting voice actors, being labeled to train an expressive text-to-speech model.",
             *             questions: {
-      @@ -145,6 +147,7 @@ export class DecisionsClient {
+      @@ -158,6 +160,7 @@ export class DecisionsClient {
             * @example
             *     import { createReadStream } from "fs";
             *     await client.decisions.create({
@@ -902,7 +931,7 @@ patches:
             *         request: {
             *             context: "Output from a text-to-speech model under evaluation, reading a product announcement.",
             *             questions: {
-      @@ -160,6 +163,7 @@ export class DecisionsClient {
+      @@ -173,6 +176,7 @@ export class DecisionsClient {
             * @example
             *     import { createReadStream } from "fs";
             *     await client.decisions.create({
@@ -910,7 +939,7 @@ patches:
             *         request: {
             *             context: "A clip from a licensed corpus of scripted speech by consenting voice actors, being labeled to train an expressive text-to-speech model.",
             *             questions: {
-      @@ -172,10 +176,12 @@ export class DecisionsClient {
+      @@ -185,10 +189,12 @@ export class DecisionsClient {
             *     })
             */
            public create(
@@ -925,7 +954,7 @@ patches:
            }
        
            private async __create(
-      @@ -189,10 +195,7 @@ export class DecisionsClient {
+      @@ -202,10 +208,7 @@ export class DecisionsClient {
                        DecisionsRequest.jsonOrThrow(request.request, { unrecognizedObjectKeys: "strip", omitUndefined: true }),
                    ),
                );
@@ -937,7 +966,7 @@ patches:
                const _maybeEncodedRequest = await _body.getRequest();
                const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
                const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
-      @@ -559,4 +562,91 @@ export class DecisionsClient {
+      @@ -572,4 +575,91 @@ export class DecisionsClient {
                    "/v0/decisions/file/input_tokens",
                );
            }
@@ -1076,6 +1105,19 @@ patches:
              * All the questions in a request are answered together, so an answer can change when other questions are added, removed or reordered. To compare answers across recordings, send the same questions in the same order. To ask the same questions about many files, send one request per file.
              *
              * This method sends one file. The API can also compare several files in one request, which this SDK does not support yet. To do that, call the API over HTTP: https://dev.hume.ai/audio-decisions/docs/comparing-audio
+             *
+             * Send MP3, WAV, or raw mono PCM in the `file` part. For raw PCM, set the `file` part's `Content-Type` to `audio/pcm` with both `rate` (16000, 44100, or 48000 Hz) and `channels=1`. Send headerless signed 16-bit little-endian mono samples. Capture microphone audio in mono. The model uses one channel, and mono PCM uses half the bandwidth of stereo at the same sample rate. For stereo recordings, downmix to mono before sending raw PCM or upload a WAV or MP3 file. Setting `channels=1` alone does not convert stereo samples to mono.
+             *
+             * This example sends `clip.pcm`, a mono recording at 16 kHz.
+             *
+             * ```bash
+             * curl https://api.cloud.hume.ai/v0/decisions/file \
+             *   -H "X-Hume-Api-Key: $HUME_API_KEY" \
+             *   -F 'request={"questions":{"q":{"type":"noul","instructions":"Is the speaker laughing?"}}};type=application/json' \
+             *   -F 'file=@clip.pcm;type=audio/pcm;rate=16000;channels=1'
+             * ```
+             *
+             * ## Several files
              *
              * @param {Decisions.DecisionsUpload} request
              * @param {DecisionsClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -1683,6 +1725,7 @@ patches:
                 return collectResults(this.iterCreateChunked(request, requestOptions), request.startMs);
             }
         }
+    user_owned: true
   - id: patch-6bf0a98f
     content_hash: sha256:6bf0a98fe71e89dc3b96db96574aa407dc3a839502c0d4dadbc8f7a948173274
     original_commit: b5d52623de56e6f596268f5665e1d3753f27fa25
@@ -1868,12 +1911,13 @@ patches:
             /** The audio file, MP3 or WAV, in a part named `file`. */
             file: core.file.Uploadable;
         }
+    status: unresolved
   - id: patch-d1b08bf0
     content_hash: sha256:d1b08bf0a3fb65a3dc54d2b792d8ab72e8b687253a6787d792d2e2df2a672e76
     original_commit: f46e849fbb5058889ee28815b18d4f5b82552e93
     original_message: Simplify the first_channel check into one readableWav and checkSentAsIs shared by create and chunking, restore downmixWav, use isPlainObject in the fetcher, and merge the response test tables
     original_author: zach <zachary.greathouse@hume.ai>
-    base_generation: 927a75ebe8b82549658dda5f6d9f99ea98049868
+    base_generation: d3ce3f0310d80ca811475b0488472121f29cc599
     files:
       - src/core/fetcher/Fetcher.ts
     patch_content: |
@@ -2353,12 +2397,13 @@ patches:
         }
 
         export const fetcher: FetchFunction = fetcherImpl;
+    user_owned: true
   - id: patch-62f29cc0
     content_hash: sha256:62f29cc09cd26c9d600ae624843fad5623fa3c7b5ee693d1f79889dbf3860bb8
     original_commit: 51bcce11ff9efeb41b09b2541d3d585a109e51b1
     original_message: Stop following redirects and reject any response body that is not a JSON object with a DecisionsError that keeps its status and raw text, so the API key never leaves the API's origin and no status or bad success is lost to ParseError
     original_author: zach <zachary.greathouse@hume.ai>
-    base_generation: 927a75ebe8b82549658dda5f6d9f99ea98049868
+    base_generation: d3ce3f0310d80ca811475b0488472121f29cc599
     files:
       - src/core/fetcher/makeRequest.ts
     patch_content: |
@@ -2486,12 +2531,13 @@ patches:
 
             return response;
         };
+    user_owned: true
   - id: patch-24147d91
     content_hash: sha256:24147d910cebab4faca858afe7c434ff67f5b555322dc5733c2e27eda758be9e
     original_commit: 51bcce11ff9efeb41b09b2541d3d585a109e51b1
     original_message: Stop following redirects and reject any response body that is not a JSON object with a DecisionsError that keeps its status and raw text, so the API key never leaves the API's origin and no status or bad success is lost to ParseError
     original_author: zach <zachary.greathouse@hume.ai>
-    base_generation: 927a75ebe8b82549658dda5f6d9f99ea98049868
+    base_generation: d3ce3f0310d80ca811475b0488472121f29cc599
     files:
       - tests/unit/fetcher/Fetcher.test.ts
     patch_content: |
@@ -3005,12 +3051,13 @@ patches:
                 }
             });
         });
+    user_owned: true
   - id: patch-cf1a5416
     content_hash: sha256:cf1a5416e84c6e9d230fcf85b61a98ca5b1bb37c7553bbb792280ae92f2d8911
     original_commit: 51bcce11ff9efeb41b09b2541d3d585a109e51b1
     original_message: Stop following redirects and reject any response body that is not a JSON object with a DecisionsError that keeps its status and raw text, so the API key never leaves the API's origin and no status or bad success is lost to ParseError
     original_author: zach <zachary.greathouse@hume.ai>
-    base_generation: 927a75ebe8b82549658dda5f6d9f99ea98049868
+    base_generation: d3ce3f0310d80ca811475b0488472121f29cc599
     files:
       - tests/unit/fetcher/logging.test.ts
     patch_content: |
@@ -3564,3 +3611,4 @@ patches:
                 });
             });
         });
+    user_owned: true
