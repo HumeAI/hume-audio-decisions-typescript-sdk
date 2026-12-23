@@ -163,6 +163,8 @@ export function parseFlac(source: Uint8Array, offset: number): FlacAudio {
     if (data.length < HEADER_BYTES || (view.getUint32(4) & 0x7fffffff) !== 34) {
         throw new UnsupportedAudioError("Invalid FLAC STREAMINFO block.");
     }
+    const minBlock = view.getUint16(8);
+    const maxBlock = view.getUint16(10);
     const sampleRate = view.getUint32(18) >>> 12;
     const channels = 1 + ((data[20] >> 1) & 7);
     const depth = 1 + ((data[20] & 1) << 4) + (data[21] >> 4);
@@ -183,6 +185,9 @@ export function parseFlac(source: Uint8Array, offset: number): FlacAudio {
     }
 
     const sync = data[pos + 1];
+    if (minBlock < 16 || minBlock > maxBlock || (sync === 0xf9) !== (minBlock !== maxBlock)) {
+        throw new UnsupportedAudioError("Invalid FLAC STREAMINFO block sizes.");
+    }
     const offsets = [pos];
     const samples = [0];
     const headerEnds: number[] = [];
@@ -219,10 +224,14 @@ export function parseFlac(source: Uint8Array, offset: number): FlacAudio {
         }
         const size = blockSize(block, view, extra);
         const count = samples[samples.length - 1] + size;
-        if (size > 65535 || count > 0xfffffffff) throw new UnsupportedAudioError("Invalid FLAC sample count.");
+        if (count > 0xfffffffff) throw new UnsupportedAudioError("Invalid FLAC sample count.");
         const end = frameEnd(data, headerEnd + 1, size, depth, assignment);
         if (end > data.length || crc16(data, pos, end) !== 0) {
             throw new UnsupportedAudioError("Corrupt or truncated FLAC frame.");
+        }
+        // Only the final block may be shorter than the declared minimum.
+        if (size > maxBlock || (size < minBlock && end !== data.length)) {
+            throw new UnsupportedAudioError("FLAC block size does not match STREAMINFO.");
         }
         headerEnds.push(headerEnd);
         samples.push(count);

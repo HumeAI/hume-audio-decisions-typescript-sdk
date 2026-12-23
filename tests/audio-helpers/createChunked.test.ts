@@ -341,6 +341,53 @@ describe("createChunked", () => {
         },
     );
 
+    it("rebalances short FLAC chunks before uploading", async () => {
+        // 12 blocks of 4096 samples and a short final block of 3120, at 16 kHz.
+        const file = asset("short-final.flac");
+        const sent: Sent[] = [];
+        const result = await decisions(sent).createChunked({ request: REQUEST, file, maxChunkMs: 1280 });
+        expect(times(result.chunks)).toEqual([
+            [0, 1024],
+            [1024, 2048],
+            [2048, 3267],
+        ]);
+        expect(sent).toHaveLength(3);
+    });
+
+    it("rejects short FLAC uploads before sending but allows short standalone clips", async () => {
+        const file = asset("short-final.flac");
+        const sent: Sent[] = [];
+        for (const [split, maxChunkMs] of [
+            ["fixed", 1280],
+            ["even", 1100],
+        ] as const) {
+            await expect(decisions(sent).createChunked({ request: REQUEST, file, split, maxChunkMs })).rejects.toThrow(
+                "one second",
+            );
+        }
+        expect(sent).toHaveLength(0);
+        const chunks = await collect<AudioChunk>(iterAudioChunks(file, { split: "fixed", maxChunkMs: 1280 }));
+        expect(chunks.map((c) => c.endMs - c.startMs)).toEqual([1280, 1280, 707]);
+    });
+
+    it.each([
+        [0, 320],
+        [321, 320],
+        [16, 16],
+        [321, 321],
+        [16, 320],
+    ])("rejects FLAC block sizes %i–%i before uploading", async (min, max) => {
+        const file = MONO_FLAC();
+        const header = new DataView(file.buffer, file.byteOffset);
+        header.setUint16(8, min);
+        header.setUint16(10, max);
+        const sent: Sent[] = [];
+        await expect(decisions(sent).createChunked({ request: REQUEST, file, maxChunkMs: 1500 })).rejects.toThrow(
+            "block size",
+        );
+        expect(sent).toHaveLength(0);
+    });
+
     it("snaps FLAC ranges to whole frames and enforces the duration limit", async () => {
         const audio = MONO_FLAC();
         const chunks = await collect<AudioChunk>(

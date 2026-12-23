@@ -238,7 +238,7 @@ export function prepareChunks(
     // after a WAV file is mixed down into a smaller copy.
     return async (signal) => {
         const { data, filename, contentType } = await readFile(file);
-        return { filename, contentType, chunks: await planAudioChunks(data, checked, signal) };
+        return { filename, contentType, chunks: await planAudioChunks(data, checked, destination, signal) };
     };
 }
 
@@ -263,6 +263,7 @@ function checkChunkOptions(options: iterAudioChunks.Options): ChunkOptions {
 async function planAudioChunks(
     data: Uint8Array,
     options: ChunkOptions,
+    destination: "standalone" | "upload",
     signal: AbortSignal | undefined,
 ): Promise<Iterable<PlannedChunk>> {
     if (isWav(data)) {
@@ -274,7 +275,7 @@ async function planAudioChunks(
     if (offset !== undefined) {
         const flac = parseFlac(data, offset);
         checkSentAsIs(options.downmixStrategy, "FLAC file", () => flac.channels);
-        return flacChunks(flac, options);
+        return flacChunks(flac, options, destination);
     }
     if (isMp3(data)) {
         const mp3 = parseMp3(data);
@@ -357,6 +358,7 @@ function checkWavSize(wav: WavAudio, longest: number, fitting: number): void {
 function flacChunks(
     { samples, offsets, sampleRate, chunk }: FlacAudio,
     { maxChunkMs, startMs, endMs, split }: ChunkOptions,
+    destination: "standalone" | "upload",
 ): Iterable<PlannedChunk> {
     const msAt = (i: number) => toMs(samples[i], sampleRate);
     function nearest(ms: number): number {
@@ -401,6 +403,36 @@ function flacChunks(
                 cuts[i] = prev;
             }
         }
+    }
+    // Standalone clips can be shorter than the API's one-second minimum.
+    if (destination === "upload" && cuts.some((end, i) => i > 0 && samples[end] - samples[cuts[i - 1]] < sampleRate)) {
+        if (split === "fixed") {
+            throw new RangeError('A fixed FLAC chunk is under one second. Try split="even" or adjust maxChunkMs.');
+        }
+
+        // Frame rounding left a short chunk. For each end, remember the earliest reachable
+        // start that fits both caps. A later start can only make the chunk shorter.
+        const previous = new Int32Array(last + 1).fill(-1);
+        previous[first] = first;
+        let start = first;
+        for (let end = first + 1; end <= last; end++) {
+            while (
+                start < end &&
+                (previous[start] < 0 || samples[end] - samples[start] > longest || !fits(start, end))
+            ) {
+                start++;
+            }
+            if (samples[end] - samples[start] >= sampleRate) previous[end] = start;
+        }
+        if (previous[last] < 0) {
+            throw new RangeError(
+                "FLAC uploads need at least one second per chunk. Increase maxChunkMs or extend the range.",
+            );
+        }
+        cuts.length = 0;
+        for (let end = last; end > first; end = previous[end]) cuts.push(end);
+        cuts.push(first);
+        cuts.reverse();
     }
     return plan(
         cuts.slice(1).map((end, i): Cut => [cuts[i], end]),
