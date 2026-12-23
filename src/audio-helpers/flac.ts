@@ -71,17 +71,35 @@ function frameEnd(data: Uint8Array, start: number, size: number, depth: number, 
         return value;
     }
 
-    // Count the zero bits and the terminating one.
-    function unary(): number {
-        let length = 1;
-        while (read(1) === 0) length++;
-        return length;
+    function readWord(index: number): number {
+        if (index >= data.length) throw new UnsupportedAudioError("Truncated FLAC subframe.");
+        // A final byte can finish the code even if the frame CRC is missing.
+        return (data[index] << 8) | (data[index + 1] ?? 0);
+    }
+
+    function skipRice(count: number, rice: number): number {
+        const startBit = pos;
+        let index = Math.floor(pos / 8);
+        let offset = pos % 8;
+        for (let j = 0; j < count; j++) {
+            let word = readWord(index) & (0xffff >> offset);
+            while (!word) {
+                index += 2;
+                word = readWord(index);
+            }
+            // Ignore the high 16 zero bits and include the terminating 1.
+            offset = Math.clz32(word) - 16 + 1 + rice;
+            index += offset >> 3;
+            offset &= 7;
+        }
+        pos = index * 8 + offset;
+        return pos - startBit;
     }
 
     function skipSubframe(bits: number): void {
         const header = read(8);
         const kind = header >> 1;
-        if (header & 1) bits -= unary(); // Wasted low bits.
+        if (header & 1) bits -= skipRice(1, 0); // Wasted low bits.
         if (bits <= 0) throw new UnsupportedAudioError("Invalid FLAC subframe depth.");
         if (kind === 0 || kind === 1) {
             pos += kind === 0 ? bits : size * bits; // Constant or verbatim.
@@ -116,10 +134,7 @@ function frameEnd(data: Uint8Array, start: number, size: number, depth: number, 
                 const rawBits = read(5);
                 pos += count * rawBits;
             } else {
-                for (let j = 0; j < count; j++) {
-                    unary();
-                    pos += rice;
-                }
+                skipRice(count, rice);
             }
         }
     }

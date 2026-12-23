@@ -303,6 +303,21 @@ describe("createChunked", () => {
         expectBytes([chunks[0].data.subarray(42)], [audio.subarray(42, 84)]);
     });
 
+    it("skips FLAC Rice codes that span multiple 16-bit words", async () => {
+        // Two identical frames. The second sample in each starts with 33 zeros at bit offset 5.
+        const audio = asset("long-rice.flac");
+        const chunks = await collect<AudioChunk>(iterAudioChunks(audio, { maxChunkMs: 1 }));
+        expect(times(chunks)).toEqual([
+            [0, 1],
+            [1, 2],
+        ]);
+        expectBytes([chunks[0].data], [chunks[1].data]);
+        const missingCrc = audio.subarray(0, -2);
+        await expect(collect(iterAudioChunks(missingCrc, { maxChunkMs: 1 }))).rejects.toThrow(
+            "Corrupt or truncated FLAC frame",
+        );
+    });
+
     it.skipIf(!process.env.CI && !!spawnSync("ffmpeg", ["-version"]).error)(
         "splits oversized FLAC evenly or rejects fixed chunks before uploading",
         async () => {
