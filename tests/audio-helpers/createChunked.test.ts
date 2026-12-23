@@ -341,6 +341,26 @@ describe("createChunked", () => {
         },
     );
 
+    it.each(["even", "fixed"] as const)("resumes %s FLAC uploads at the same frame", async (split) => {
+        // At 44.1 kHz, samples 44128 and 44160 both round to 1001 ms. Only 44100 fits and resumes.
+        const options = { request: REQUEST, file: asset("sub-ms.flac"), maxChunkMs: 1001, split };
+        const sent: Sent[] = [];
+        const client = decisions(
+            sent,
+            failingAt(2, () => failed(402, "payment_required")),
+        );
+        const stopped = await client.createChunked(options);
+        expect(stopped.resumeMs).toBe(1000);
+        const resumed = await client.createChunked({ ...options, startMs: stopped.resumeMs });
+        expect(resumed.complete).toBe(true);
+        expectBytes([await fileBytes(sent[1])], [await fileBytes(sent[2])]);
+
+        // Starting one frame later leaves no resumable cut with a second of audio on each side.
+        sent.length = 0;
+        await expect(client.createChunked({ ...options, startMs: 1 })).rejects.toThrow("one second");
+        expect(sent).toHaveLength(0);
+    });
+
     it("rebalances short FLAC chunks before uploading", async () => {
         // 12 blocks of 4096 samples and a short final block of 3120, at 16 kHz.
         const file = asset("short-final.flac");

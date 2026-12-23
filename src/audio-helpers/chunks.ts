@@ -361,9 +361,9 @@ function flacChunks(
     destination: "standalone" | "upload",
 ): Iterable<PlannedChunk> {
     const msAt = (i: number) => toMs(samples[i], sampleRate);
-    function nearest(ms: number): number {
+    function nearest(ms: number, start = 0): number {
         const distance = (i: number) => Math.abs(samples[i] * 1000 - ms * sampleRate);
-        let i = 0;
+        let i = start;
         while (i + 1 < samples.length && distance(i + 1) < distance(i)) i++;
         return i;
     }
@@ -371,17 +371,24 @@ function flacChunks(
     if (first >= last) throw new RangeError("The selected range must contain at least one FLAC frame.");
     const longest = toSample(maxChunkMs, sampleRate);
     const fits = (start: number, end: number) => offsets[end] - offsets[start] + HEADER_BYTES <= MAX_CHUNK_BYTES;
+    // A retry must select the same frame from its rounded millisecond timestamp.
+    const canCut = (i: number) => destination === "standalone" || i === last || nearest(msAt(i), i - 1) === i;
     const cuts = [first];
+    let previousEnd = first;
     for (let end = first + 1; end <= last; end++) {
-        if (samples[end] - samples[end - 1] > longest) throw new RangeError("maxChunkMs is shorter than a FLAC frame.");
-        if (!fits(end - 1, end)) throw new RangeError("A FLAC frame exceeds the upload size limit.");
+        if (!canCut(end)) continue;
+        if (samples[end] - samples[previousEnd] > longest) {
+            throw new RangeError("maxChunkMs is shorter than a FLAC frame or the gap between resumable cuts.");
+        }
+        if (!fits(previousEnd, end)) throw new RangeError("FLAC frames between cuts exceed the upload size limit.");
         const start = cuts[cuts.length - 1];
         if (samples[end] - samples[start] > longest) {
-            cuts.push(end - 1);
+            cuts.push(previousEnd);
         } else if (!fits(start, end)) {
             if (split === "fixed") throw new RangeError("FLAC chunk exceeds the upload size limit. Reduce maxChunkMs.");
-            cuts.push(end - 1);
+            cuts.push(previousEnd);
         }
+        previousEnd = end;
     }
     cuts.push(last);
 
@@ -391,11 +398,10 @@ function flacChunks(
         for (let i = cuts.length - 2; i > 0; i--) {
             const right = cuts[i + 1];
             const target = samples[right] - roundDiv(samples[right] - samples[first], i + 1);
-            cuts[i] = Math.min(cuts[i], right - 1);
-            while (cuts[i] > first + i) {
-                const prev = cuts[i] - 1;
+            for (let prev = cuts[i] - 1; prev > cuts[i - 1]; prev--) {
+                if (!canCut(prev)) continue;
                 if (
-                    Math.abs(samples[prev] - target) >= Math.abs(samples[prev + 1] - target) ||
+                    Math.abs(samples[prev] - target) >= Math.abs(samples[cuts[i]] - target) ||
                     samples[right] - samples[prev] > longest ||
                     !fits(prev, right)
                 )
@@ -416,6 +422,7 @@ function flacChunks(
         previous[first] = first;
         let start = first;
         for (let end = first + 1; end <= last; end++) {
+            if (!canCut(end)) continue;
             while (
                 start < end &&
                 (previous[start] < 0 || samples[end] - samples[start] > longest || !fits(start, end))
