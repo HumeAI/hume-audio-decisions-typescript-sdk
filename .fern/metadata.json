@@ -10,9 +10,9 @@
             "homepage": "https://dev.hume.ai/audio-decisions/docs/overview"
         }
     },
-    "originGitCommit": "0c01b7cedb297a3f6af6d1a8b2bb490e147eaa3d",
+    "originGitCommit": "b47c2d0fb384c61be0d6518e8ba2e906e4b5e580",
     "originGitCommitIsDirty": false,
     "invokedBy": "ci",
     "ciProvider": "github",
-    "sdkVersion": "0.3.2"
+    "sdkVersion": "0.3.4"
 }
