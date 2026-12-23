@@ -1,7 +1,9 @@
 // Maintained by hand and listed in .fernignore, so SDK regeneration leaves it in place.
 
+import { execFileSync, spawnSync } from "child_process";
 import * as Decisions from "../../src/api/index";
 import {
+    type AudioChunk,
     ChunkedDecisionsResult,
     type ChunkResult,
     checkDownmix,
@@ -112,7 +114,9 @@ const MONO_FMT_IN_AVI = () => {
     file.set(bytes("AVI "), 8);
     return file;
 };
-const FLAC = () => bytes("fLaC", pcm(996));
+// FFmpeg sine=frequency=443:sample_rate=16000:duration=3, encoded with -frame_size 320 (20 ms, 150 frames).
+const MONO_FLAC = () => asset("tone_16k.flac");
+const STEREO_FLAC = () => asset("stereo_44100.flac");
 
 function json(status: number, body: unknown): Response {
     return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -260,6 +264,220 @@ describe("createChunked", () => {
             [1000, 2000],
             [2000, 2500],
         ]);
+    });
+
+    it("uploads tagged FLAC unchanged and splits it into standalone FLAC files", async () => {
+        const data = bytes(id3v2(17), MONO_FLAC());
+        const file = { data, filename: "call.flac", contentType: "audio/flac" };
+        expectBytes([await uploaded(file, "first_channel")], [data]);
+
+        const sent: Sent[] = [];
+        const result = await decisions(sent).createChunked({ request: REQUEST, file, maxChunkMs: 2000 });
+        expect(times(result.chunks)).toEqual([
+            [0, 1500],
+            [1500, 3000],
+        ]);
+        expect(sent).toHaveLength(2);
+        for (const upload of sent) {
+            expect([filePart(upload).name, filePart(upload).type]).toEqual(["call.flac", "audio/flac"]);
+            const chunk = await fileBytes(upload);
+            expectBytes([chunk.subarray(0, 4)], [bytes("fLaC")]);
+            expect(new DataView(chunk.buffer, chunk.byteOffset).getUint32(22)).toBe(24000);
+            const again = await collect<AudioChunk>(iterAudioChunks(chunk, { maxChunkMs: 1500 }));
+            expectBytes(
+                again.map((c) => c.data),
+                [chunk],
+            );
+        }
+    });
+
+    it("ignores sync bytes after a zero-CRC prefix inside verbatim FLAC samples", async () => {
+        // Two 16-sample frames. The first contains a zero-CRC prefix followed by FF F8.
+        const audio = asset("embedded-sync.flac");
+        expectBytes([await uploaded(audio, "first_channel")], [audio]);
+        const chunks = await collect<AudioChunk>(iterAudioChunks(audio, { maxChunkMs: 1 }));
+        expect(times(chunks)).toEqual([
+            [0, 1],
+            [1, 2],
+        ]);
+        expectBytes([chunks[0].data.subarray(42)], [audio.subarray(42, 84)]);
+    });
+
+    it("skips FLAC Rice codes that span multiple 16-bit words", async () => {
+        // Two identical frames. The second sample in each starts with 33 zeros at bit offset 5.
+        const audio = asset("long-rice.flac");
+        const chunks = await collect<AudioChunk>(iterAudioChunks(audio, { maxChunkMs: 1 }));
+        expect(times(chunks)).toEqual([
+            [0, 1],
+            [1, 2],
+        ]);
+        expectBytes([chunks[0].data], [chunks[1].data]);
+        const missingCrc = audio.subarray(0, -2);
+        await expect(collect(iterAudioChunks(missingCrc, { maxChunkMs: 1 }))).rejects.toThrow(
+            "Corrupt or truncated FLAC frame",
+        );
+    });
+
+    it.skipIf(!process.env.CI && !!spawnSync("ffmpeg", ["-version"]).error)(
+        "splits oversized FLAC evenly or rejects fixed chunks before uploading",
+        async () => {
+            // Generate incompressible 24-bit audio instead of checking in a 25 MB fixture.
+            const input = ["-f", "lavfi", "-i", "anoisesrc=d=175:r=48000:seed=42"];
+            const file = execFileSync(
+                "ffmpeg",
+                ["-v", "error", ...input, "-sample_fmt", "s32", "-compression_level", "0", "-f", "flac", "-"],
+                { maxBuffer: 32_000_000 },
+            );
+            expect(file.length).toBeGreaterThan(24_000_000);
+            const sent: Sent[] = [];
+            const options = { request: REQUEST, file, maxChunkMs: 175_000 };
+            await expect(decisions(sent).createChunked({ ...options, split: "fixed" })).rejects.toThrow("size limit");
+            expect(sent).toHaveLength(0);
+
+            const result = await decisions(sent).createChunked({ ...options, split: "even" });
+            expect(sent).toHaveLength(2);
+            for (const upload of sent) expect(filePart(upload).size).toBeLessThanOrEqual(24_000_000);
+            expect(result.chunks[1].endMs).toBe(175_000);
+        },
+    );
+
+    it.each(["even", "fixed"] as const)("resumes %s FLAC uploads at the same frame", async (split) => {
+        // At 44.1 kHz, samples 44128 and 44160 both round to 1001 ms. Only 44100 fits and resumes.
+        const options = { request: REQUEST, file: asset("sub-ms.flac"), maxChunkMs: 1001, split };
+        const sent: Sent[] = [];
+        const client = decisions(
+            sent,
+            failingAt(2, () => failed(402, "payment_required")),
+        );
+        const stopped = await client.createChunked(options);
+        expect(stopped.resumeMs).toBe(1000);
+        const resumed = await client.createChunked({ ...options, startMs: stopped.resumeMs });
+        expect(resumed.complete).toBe(true);
+        expectBytes([await fileBytes(sent[1])], [await fileBytes(sent[2])]);
+
+        // Starting one frame later leaves no resumable cut with a second of audio on each side.
+        sent.length = 0;
+        await expect(client.createChunked({ ...options, startMs: 1 })).rejects.toThrow("one second");
+        expect(sent).toHaveLength(0);
+    });
+
+    it("moves the last fixed FLAC upload cut to leave a full second", async () => {
+        const file = asset("short-final.flac");
+        const options = { maxChunkMs: 2560, split: "fixed" } as const;
+        const result = await decisions([]).createChunked({ request: REQUEST, file, ...options });
+        expect(result.complete).toBe(true);
+        expect(times(result.chunks)).toEqual([
+            [0, 2048],
+            [2048, 3267],
+        ]);
+        const standalone = await collect<AudioChunk>(iterAudioChunks(file, options));
+        expect(standalone.map((c) => c.endMs)).toEqual([2560, 3267]);
+    });
+
+    it("accepts FLAC trailers only after the last complete frame", async () => {
+        const audio = asset("short-final.flac");
+        const tag = bytes("TAG", new Uint8Array(125));
+        const chunks = (data: Uint8Array<ArrayBuffer>) =>
+            collect<AudioChunk>(iterAudioChunks(data, { maxChunkMs: 2000 }));
+        const expected = await chunks(audio);
+        for (const tail of [tag, new Uint8Array(128)]) {
+            const file = bytes(audio, tail);
+            expect(await chunks(file)).toEqual(expected);
+            expectBytes([await uploaded(file, "first_channel")], [file]);
+        }
+        for (const file of [
+            bytes(audio.subarray(0, -1), tag),
+            bytes(audio, tag.subarray(0, -1)),
+            bytes(audio, "junk"),
+        ]) {
+            await expect(chunks(file)).rejects.toThrow(UnsupportedAudioError);
+        }
+    });
+
+    it("rejects stereo FLAC from the header and verifies a mono claim against the frames", async () => {
+        const audio = STEREO_FLAC();
+        await expect(uploaded(audio.subarray(0, 42), "first_channel")).rejects.toThrow("2-channel FLAC file");
+        audio[20] &= 0xf1;
+        await expect(uploaded(audio, "first_channel")).rejects.toThrow("FLAC frame header");
+    });
+
+    it("rebalances short FLAC chunks before uploading", async () => {
+        // 12 blocks of 4096 samples and a short final block of 3120, at 16 kHz.
+        const file = asset("short-final.flac");
+        const sent: Sent[] = [];
+        const result = await decisions(sent).createChunked({ request: REQUEST, file, maxChunkMs: 1280 });
+        expect(times(result.chunks)).toEqual([
+            [0, 1024],
+            [1024, 2048],
+            [2048, 3267],
+        ]);
+        expect(sent).toHaveLength(3);
+    });
+
+    it("rejects short FLAC uploads before sending but allows short standalone clips", async () => {
+        const file = asset("short-final.flac");
+        const sent: Sent[] = [];
+        for (const [split, maxChunkMs] of [
+            ["fixed", 1280],
+            ["even", 1100],
+        ] as const) {
+            await expect(decisions(sent).createChunked({ request: REQUEST, file, split, maxChunkMs })).rejects.toThrow(
+                "one second",
+            );
+        }
+        expect(sent).toHaveLength(0);
+        const chunks = await collect<AudioChunk>(iterAudioChunks(file, { split: "fixed", maxChunkMs: 1280 }));
+        expect(chunks.map((c) => c.endMs - c.startMs)).toEqual([1280, 1280, 707]);
+    });
+
+    it.each([
+        [0, 320],
+        [321, 320],
+        [16, 16],
+        [321, 321],
+        [16, 320],
+    ])("rejects FLAC block sizes %i–%i before uploading", async (min, max) => {
+        const file = MONO_FLAC();
+        const header = new DataView(file.buffer, file.byteOffset);
+        header.setUint16(8, min);
+        header.setUint16(10, max);
+        const sent: Sent[] = [];
+        await expect(decisions(sent).createChunked({ request: REQUEST, file, maxChunkMs: 1500 })).rejects.toThrow(
+            "block size",
+        );
+        expect(sent).toHaveLength(0);
+    });
+
+    it("snaps FLAC ranges to whole frames and enforces the duration limit", async () => {
+        const audio = MONO_FLAC();
+        const chunks = await collect<AudioChunk>(
+            iterAudioChunks(audio, { startMs: 504, endMs: 2766, maxChunkMs: 1260, split: "fixed" }),
+        );
+        expect(times(chunks)).toEqual([
+            [500, 1760],
+            [1760, 2760],
+        ]);
+        await expect(collect(iterAudioChunks(audio, { maxChunkMs: 19 }))).rejects.toThrow("shorter than a FLAC frame");
+    });
+
+    it("rejects damaged FLAC and stereo first_channel before the first upload", async () => {
+        const sent: Sent[] = [];
+        const audio = MONO_FLAC();
+        const wrongLength = audio.slice();
+        wrongLength[25] = 1;
+        const wrongRate = audio.slice();
+        wrongRate.set([0x01, 0xf4], 18); // 8 kHz in STREAMINFO, 16 kHz in the checksum-valid frames.
+        for (const file of [audio.subarray(0, 20), audio.subarray(0, -1), wrongLength, wrongRate, STEREO_FLAC()]) {
+            await expect(
+                decisions(sent).createChunked({
+                    request: REQUEST,
+                    file,
+                    maxChunkMs: 1000,
+                    downmixStrategy: "first_channel",
+                }),
+            ).rejects.toThrow(UnsupportedAudioError);
+        }
+        expect(sent).toEqual([]);
     });
 
     it("uploads each chunk with the filename and content type given", async () => {
@@ -771,7 +989,7 @@ describe("create", () => {
             "WAV file the SDK cannot read",
         ],
         ["a RIFF file of another form with a mono fmt chunk", MONO_FMT_IN_AVI, "WAV file the SDK cannot read"],
-        ["a FLAC file", FLAC, "file that is neither WAV nor MP3"],
+        ["a stereo FLAC file", STEREO_FLAC, "2-channel FLAC file"],
     ])("rejects first_channel for %s, which create would send as it is, sending nothing", async (_, file, says) => {
         const sent: Sent[] = [];
         const audio = file();
@@ -858,7 +1076,7 @@ describe("create", () => {
             ["an MP3 file that turns from mono to stereo partway", MONO_THEN_STEREO_MP3],
             ["a stereo μ-law WAV file", STEREO_MULAW],
             ["a mono μ-law WAV file", MONO_MULAW],
-            ["a FLAC file", FLAC],
+            ["a stereo FLAC file", STEREO_FLAC],
         ])("sends %s unchanged", async (_, file) => {
             const audio = file();
 

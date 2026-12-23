@@ -193,7 +193,7 @@ function readReservoirBytes(data: Uint8Array, offset: number, header: Header): n
     return data[sideInfo];
 }
 
-function skipId3v2(data: Uint8Array): number {
+export function skipId3v2(data: Uint8Array): number {
     let offset = 0;
     let end = id3v2End(data, offset);
     while (end !== undefined) {
