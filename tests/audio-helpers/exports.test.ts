@@ -5,6 +5,12 @@ import { join } from "path";
 
 const root = join(__dirname, "..", "..");
 
+it("keeps FLAC in the generated upload and chunking docs", () => {
+    const client = join(root, "src/api/resources/decisions/client");
+    expect(readFileSync(join(client, "requests/DecisionsUpload.ts"), "utf8")).toContain("FLAC");
+    expect(readFileSync(join(client, "Client.ts"), "utf8")).toMatch(/iterAudioChunks.*FLAC/);
+});
+
 describe("package exports", () => {
     // package.json is generated, so this fails if a regeneration drops the hand-made subpath.
     it("exports the audio helpers from the audio-helpers subpath", () => {

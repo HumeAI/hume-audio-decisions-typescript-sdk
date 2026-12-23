@@ -5,7 +5,7 @@ import { DecisionsError } from "../errors/DecisionsError.js";
 import { dataView } from "./bytes.js";
 import { checkChoice } from "./checks.js";
 import { UnsupportedAudioError } from "./errors.js";
-import { flacOffset, parseFlac } from "./flac.js";
+import { flacChannels, flacOffset, parseFlac } from "./flac.js";
 import { ceilDiv, floorDiv } from "./integers.js";
 import { isMp3, parseMp3 } from "./mp3.js";
 import { isWav, parseWav, samplesWav, type WavAudio, wavChannels } from "./wav.js";
@@ -93,7 +93,9 @@ export function sendingOf(data: Uint8Array, strategy: DownmixStrategy): Sending 
     }
     const offset = flacOffset(data);
     if (offset !== undefined) {
-        checkSentAsIs(strategy, "FLAC file", () => parseFlac(data, offset).channels);
+        checkSentAsIs(strategy, "FLAC file", () => flacChannels(data, offset));
+        // A mono STREAMINFO header alone cannot guarantee every frame is mono.
+        if (strategy === "first_channel") parseFlac(data, offset);
         return { data };
     }
     if (isMp3(data)) {

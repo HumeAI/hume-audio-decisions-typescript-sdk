@@ -5,7 +5,7 @@ import { checkChoice, checkInteger } from "./checks.js";
 import { checkDownmixStrategy, checkSentAsIs, type DownmixStrategy, downmixWav } from "./downmix.js";
 import { UnsupportedAudioError } from "./errors.js";
 import { checkFile, type PcmFormat, preparePcm, readFile } from "./files.js";
-import { type FlacAudio, flacOffset, HEADER_BYTES, parseFlac } from "./flac.js";
+import { type FlacAudio, flacChannels, flacOffset, HEADER_BYTES, parseFlac } from "./flac.js";
 import { ceilDiv, floorDiv, roundDiv } from "./integers.js";
 import { framesNeededBefore, isMp3, type Mp3Audio, mp3Chunk, parseMp3 } from "./mp3.js";
 import { isWav, parseWav, type WavAudio, wavChunk } from "./wav.js";
@@ -273,9 +273,8 @@ async function planAudioChunks(
     }
     const offset = flacOffset(data);
     if (offset !== undefined) {
-        const flac = parseFlac(data, offset);
-        checkSentAsIs(options.downmixStrategy, "FLAC file", () => flac.channels);
-        return flacChunks(flac, options, destination);
+        checkSentAsIs(options.downmixStrategy, "FLAC file", () => flacChannels(data, offset));
+        return flacChunks(parseFlac(data, offset), options, destination);
     }
     if (isMp3(data)) {
         const mp3 = parseMp3(data);
@@ -407,6 +406,16 @@ function flacChunks(
                 )
                     break;
                 cuts[i] = prev;
+            }
+        }
+    }
+    // Keep earlier fixed cuts intact. Give a short tail just enough whole frames to upload.
+    const tail = cuts.length - 2;
+    if (destination === "upload" && split === "fixed" && tail > 0 && samples[last] - samples[cuts[tail]] < sampleRate) {
+        for (let cut = cuts[tail] - 1; cut > cuts[tail - 1]; cut--) {
+            if (samples[last] - samples[cut] >= sampleRate && canCut(cut)) {
+                if (samples[last] - samples[cut] <= longest && fits(cut, last)) cuts[tail] = cut;
+                break;
             }
         }
     }

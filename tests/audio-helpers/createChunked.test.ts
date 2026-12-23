@@ -361,6 +361,46 @@ describe("createChunked", () => {
         expect(sent).toHaveLength(0);
     });
 
+    it("moves the last fixed FLAC upload cut to leave a full second", async () => {
+        const file = asset("short-final.flac");
+        const options = { maxChunkMs: 2560, split: "fixed" } as const;
+        const result = await decisions([]).createChunked({ request: REQUEST, file, ...options });
+        expect(result.complete).toBe(true);
+        expect(times(result.chunks)).toEqual([
+            [0, 2048],
+            [2048, 3267],
+        ]);
+        const standalone = await collect<AudioChunk>(iterAudioChunks(file, options));
+        expect(standalone.map((c) => c.endMs)).toEqual([2560, 3267]);
+    });
+
+    it("accepts FLAC trailers only after the last complete frame", async () => {
+        const audio = asset("short-final.flac");
+        const tag = bytes("TAG", new Uint8Array(125));
+        const chunks = (data: Uint8Array<ArrayBuffer>) =>
+            collect<AudioChunk>(iterAudioChunks(data, { maxChunkMs: 2000 }));
+        const expected = await chunks(audio);
+        for (const tail of [tag, new Uint8Array(128)]) {
+            const file = bytes(audio, tail);
+            expect(await chunks(file)).toEqual(expected);
+            expectBytes([await uploaded(file, "first_channel")], [file]);
+        }
+        for (const file of [
+            bytes(audio.subarray(0, -1), tag),
+            bytes(audio, tag.subarray(0, -1)),
+            bytes(audio, "junk"),
+        ]) {
+            await expect(chunks(file)).rejects.toThrow(UnsupportedAudioError);
+        }
+    });
+
+    it("rejects stereo FLAC from the header and verifies a mono claim against the frames", async () => {
+        const audio = STEREO_FLAC();
+        await expect(uploaded(audio.subarray(0, 42), "first_channel")).rejects.toThrow("2-channel FLAC file");
+        audio[20] &= 0xf1;
+        await expect(uploaded(audio, "first_channel")).rejects.toThrow("FLAC frame header");
+    });
+
     it("rebalances short FLAC chunks before uploading", async () => {
         // 12 blocks of 4096 samples and a short final block of 3120, at 16 kHz.
         const file = asset("short-final.flac");
