@@ -37,7 +37,7 @@ Keep API keys on a server. To use the API from a web page, relay through your se
 
 ## Preparing audio
 
-Each request takes one MP3, WAV, or raw PCM recording from 1 second to 5 minutes long. Send one request per recording, and split a longer recording as described in [Long recordings](#long-recordings).
+Each request takes one MP3, WAV, FLAC, or raw PCM recording from 1 second to 5 minutes long. Send one request per recording, and split a longer recording as described in [Long recordings](#long-recordings).
 
 The model hears audio at 16 kHz in one channel: the API resamples every file and mixes its channels into one before the model processes it. To make uploads smaller, the SDK does the same to a WAV file before sending it, in `create` and in the chunked methods. Resampled audio is written as 32-bit floating point, the format the API converts every file to, so loud audio is not clipped. `downmixStrategy` sets how:
 
@@ -45,7 +45,9 @@ The model hears audio at 16 kHz in one channel: the API resamples every file and
 2. `"first_channel"` keeps only the first channel of a file with more than one. The channel is copied exactly in the file's own sample format when that is no larger than resampling it, as it is at 16 kHz or below for every sample format but 64-bit floating point, and is otherwise converted the same way as by `"mix"`. Use it to judge one speaker of a call who is on the first channel; for any other channel, send that channel as its own file.
 3. `"none"` sends the file as it is.
 
-The SDK cannot take a channel out of MP3 files, WAV files it cannot read, such as compressed WAV, or files of other formats, so it sends them as they are. With `"first_channel"`, it rejects such a file with an `UnsupportedAudioError`, sending nothing, unless it can tell the file has only one channel. It then sends a mono MP3 file only up to the end of its last whole frame, leaving out tags and any other bytes after it, since only the frames are known to be mono. `checkDownmix` from `@humeai/audio-decisions/audio-helpers` throws the same error without sending anything, so a file can be checked before it is sent. Unless `downmixStrategy` is `"none"`, `create` reads the whole file into memory before sending it.
+The SDK cannot take a channel out of MP3 files, FLAC files, WAV files it cannot read, such as compressed WAV, or files of other formats, so it sends them as they are. With `"first_channel"`, it rejects such a file with an `UnsupportedAudioError`, sending nothing, unless it can tell the file has only one channel. It then sends a mono MP3 file only up to the end of its last whole frame, leaving out tags and any other bytes after it, since only the frames are known to be mono. `checkDownmix` from `@humeai/audio-decisions/audio-helpers` throws the same error without sending anything, so a file can be checked before it is sent. Unless `downmixStrategy` is `"none"`, `create` reads the whole file into memory before sending it.
+
+Send native FLAC files directly without `pcm`. The SDK keeps the audio compressed. With `"first_channel"`, it accepts only mono FLAC because it cannot extract a channel from compressed audio.
 
 ### Raw PCM
 
@@ -112,7 +114,7 @@ for (const [questionId, answer] of Object.entries(response.answers)) {
 }
 ```
 
-`contentType` labels the file part; for an MP3 file, pass `audio/mpeg`. The response returns each answer under the ID you gave its question, with the `runId` of the model run that produced the answers. A probability estimates the share of human raters who would give that answer, so a `noul` near 0.5 means raters would split on the audio, not that the model is unsure. `score` is the mean level, counted from 0, and `legend` maps each level index back to the text you gave it. The [TypeScript quickstart](https://dev.hume.ai/audio-decisions/docs/quickstart/typescript) walks through the request and the response.
+`contentType` labels the file part. Use `audio/mpeg` for MP3 and `audio/flac` for FLAC. The response returns each answer under the ID you gave its question, with the `runId` of the model run that produced the answers. A probability estimates the share of human raters who would give that answer, so a `noul` near 0.5 means raters would split on the audio, not that the model is unsure. `score` is the mean level, counted from 0, and `legend` maps each level index back to the text you gave it. The [TypeScript quickstart](https://dev.hume.ai/audio-decisions/docs/quickstart/typescript) walks through the request and the response.
 
 ## Questions
 
@@ -295,8 +297,9 @@ To ask how much of the call something describes, count the chunks whose `noul` p
 
 1. A WAV file is cut between samples, after it is mixed down.
 2. An MP3 file is cut between frames, without being decoded, so chunks can differ in length by a frame or more; a frame lasts 24 to 72 ms. A frame can depend on the frames before it, so every chunk after the first starts with frames repeated from the end of the chunk before, usually a fraction of a second and up to about 2 seconds at the lowest bitrates. They count toward `maxChunkMs` and are included in the chunk's `startMs`, so a span near a cut can appear in both chunks. Most MP3 files also start with a few tens of milliseconds of silence that the encoder added and players skip. Times are measured from where a player starts the file, so the first chunk's `startMs` can be below 0.
+3. A FLAC file is cut at the nearest frame boundaries to the requested start and end. Each chunk is an independent FLAC file with no repeated frames or file tags. The default split uses shorter chunks when needed to stay within 24 MB. A fixed split that exceeds this limit fails before the first upload.
 
-In both formats, an event that crosses a cut, such as the agent talking over the caller for a second or two around it, is heard in part by each chunk. A `span` question can return it as two shorter spans, as one that ends or starts at the cut, or not at all, and a `noul` answer about it can come out lower in both chunks than for audio that holds the whole event. The frames an MP3 chunk repeats are there so it can be decoded, and cannot be relied on to cover an event at a cut.
+In any format, an event that crosses a cut, such as the agent talking over the caller for a second or two around it, is heard in part by each chunk. A `span` question can return it as two shorter spans, as one that ends or starts at the cut, or not at all, and a `noul` answer about it can come out lower in both chunks than for audio that holds the whole event. The frames an MP3 chunk repeats are there so it can be decoded, and cannot be relied on to cover an event at a cut.
 
 ### Failures and resuming
 
@@ -311,7 +314,7 @@ To resume a job that stopped, call `createChunked` again with `startMs: result.r
 
 ### Memory
 
-The whole recording is read into memory, and a WAV file is mixed down, before the first request, so a file that cannot be split is rejected before anything is billed, with an `UnsupportedAudioError` from `@humeai/audio-decisions/audio-helpers` when it is empty or not a supported MP3 or WAV file. An hour of 16-bit stereo WAV at 48 kHz is about 690 MB, plus about 230 MB for the mixed-down copy.
+The whole recording is read into memory, and a WAV file is mixed down, before the first request, so a file that cannot be split is rejected before anything is billed, with an `UnsupportedAudioError` from `@humeai/audio-decisions/audio-helpers` when it is empty or not a supported MP3, WAV, or FLAC file. An hour of 16-bit stereo WAV at 48 kHz is about 690 MB, plus about 230 MB for the mixed-down copy.
 
 ### Saving results as they arrive
 

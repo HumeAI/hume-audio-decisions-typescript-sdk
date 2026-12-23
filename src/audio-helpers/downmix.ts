@@ -5,6 +5,7 @@ import { DecisionsError } from "../errors/DecisionsError.js";
 import { dataView } from "./bytes.js";
 import { checkChoice } from "./checks.js";
 import { UnsupportedAudioError } from "./errors.js";
+import { flacOffset, parseFlac } from "./flac.js";
 import { ceilDiv, floorDiv } from "./integers.js";
 import { isMp3, parseMp3 } from "./mp3.js";
 import { isWav, parseWav, samplesWav, type WavAudio, wavChannels } from "./wav.js";
@@ -57,13 +58,13 @@ interface Sending {
 /**
  * Checks, without sending anything, that `create` can send `data` as `strategy` asks.
  *
- * The SDK cannot take a channel out of an MP3 file, a WAV file it cannot read, or a file of any other
+ * The SDK cannot take a channel out of an MP3 or FLAC file, a WAV file it cannot read, or a file of any other
  * format, and sends such a file as it is. So with "first_channel", `create` rejects such a file unless
- * it can tell the file has only one channel: an MP3 file whose audio frames are all mono, or a WAV
+ * it can tell the file has only one channel: an MP3 or FLAC file whose audio frames are all mono, or a WAV
  * file whose header states one channel in a format whose audio cannot state another, such as μ-law
  * or ADPCM. It sends a mono MP3 file only up to the end of its last whole frame, leaving out tags and
  * any other bytes after it, since only the frames are known to be mono.
- * `createChunked` and `iterAudioChunks` reject an MP3 file the same way, and reject a WAV file they
+ * `createChunked` and `iterAudioChunks` reject an MP3 or FLAC file the same way, and reject a WAV file they
  * cannot read, or a file of another format, under every strategy.
  *
  * @throws {RangeError} If `strategy` is not "mix", "first_channel" or "none".
@@ -90,10 +91,15 @@ export function sendingOf(data: Uint8Array, strategy: DownmixStrategy): Sending 
             return { data };
         }
     }
+    const offset = flacOffset(data);
+    if (offset !== undefined) {
+        checkSentAsIs(strategy, "FLAC file", () => parseFlac(data, offset).channels);
+        return { data };
+    }
     if (isMp3(data)) {
         return mp3Sending(data, strategy);
     }
-    checkSentAsIs(strategy, "file that is neither WAV nor MP3", () => undefined);
+    checkSentAsIs(strategy, "file outside WAV, MP3 and FLAC", () => undefined);
     return { data };
 }
 

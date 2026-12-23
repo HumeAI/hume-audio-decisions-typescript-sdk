@@ -5,6 +5,7 @@ import { checkChoice, checkInteger } from "./checks.js";
 import { checkDownmixStrategy, checkSentAsIs, type DownmixStrategy, downmixWav } from "./downmix.js";
 import { UnsupportedAudioError } from "./errors.js";
 import { checkFile, type PcmFormat, preparePcm, readFile } from "./files.js";
+import { type FlacAudio, flacOffset, HEADER_BYTES, parseFlac } from "./flac.js";
 import { ceilDiv, floorDiv, roundDiv } from "./integers.js";
 import { framesNeededBefore, isMp3, type Mp3Audio, mp3Chunk, parseMp3 } from "./mp3.js";
 import { isWav, parseWav, type WavAudio, wavChunk } from "./wav.js";
@@ -34,7 +35,7 @@ export interface AudioChunk {
     readonly startMs: number;
     /** Where the chunk ends in the recording, in milliseconds, rounded to the nearest millisecond. */
     readonly endMs: number;
-    /** A complete MP3 or WAV file. Raw PCM input yields WAV with the output rate and channel count. */
+    /** A complete MP3, WAV, or FLAC file. Raw PCM input yields WAV with the output rate and channel count. */
     readonly data: Uint8Array;
 }
 
@@ -43,10 +44,10 @@ export declare namespace iterAudioChunks {
         /** Raw signed 16-bit little-endian PCM at 16000, 44100 or 48000 Hz. With "none", PCM must be mono. */
         pcm?: PcmFormat;
         /**
-         * The longest a chunk can be, in milliseconds, from 1 to 300000. A WAV chunk must also be at
+         * The longest a chunk can be, in milliseconds, from 1 to 300000. A WAV or FLAC chunk must also be at
          * most 24,000,000 bytes, which leaves room for the rest of its request within the API's limit
          * of 25,000,000 bytes. 5 minutes of WAV fits only at just under 80,000 bytes per second, and
-         * always fits for mono or stereo under "mix". With "even", a WAV file that does not fit is cut
+         * always fits for mono or stereo under "mix". With "even", a WAV or FLAC file that does not fit is cut
          * into shorter chunks that do. With "fixed", it throws, and 16-bit stereo that is not mixed
          * down needs a `maxChunkMs` of at most 136054 at 44.1 kHz and 124999 at 48 kHz.
          */
@@ -79,8 +80,7 @@ export declare namespace iterAudioChunks {
          *    hears only that channel. The channel is copied exactly in the recording's sample format
          *    when that is no larger than resampling it, as it is at 16 kHz or below for every sample
          *    format but 64-bit floating point. Use it when that channel holds the speaker to judge.
-         *    Mono audio is treated as by "mix". An MP3 file is cut as it is, so an MP3 file with more
-         *    than one channel is rejected.
+         *    Mono audio is treated as by "mix". MP3 and FLAC files must be mono for this option.
          * 3. "none" cuts the audio as it is. Raw PCM must be mono with this setting.
          */
         downmixStrategy?: DownmixStrategy;
@@ -110,7 +110,7 @@ export interface PlannedRecording {
     readonly chunks: Iterable<PlannedChunk>;
 }
 
-// Positions are samples in a WAV file and frames in an MP3 file.
+// Positions are samples in a WAV file and frames in MP3 and FLAC files.
 type Cut = [start: number, end: number];
 
 /**
@@ -132,7 +132,7 @@ type Cut = [start: number, end: number];
  * The model hears audio at 16 kHz in one channel: the API resamples and mixes down every file
  * before the model hears it. A WAV file is mixed down the same way before it is cut, by default, so
  * that the chunks are smaller to upload while the model hears the same audio. `downmixStrategy`
- * describes how. MP3 files are cut as they are, because they are already compressed.
+ * describes how. MP3 and FLAC files stay compressed.
  *
  * The whole recording is read into memory, mixed down and checked before the first chunk is
  * produced, so that a file that cannot be split is rejected before any chunk is. The options are
@@ -161,10 +161,13 @@ type Cut = [start: number, end: number];
  *    then measured from where a player starts the whole file, so the first chunk starts before 0,
  *    by about 25 ms for a typical 44.1 kHz file, and the last ends where the player stops.
  *
- * 3. Raw PCM is cut like WAV. Each chunk includes a WAV header describing its samples after
+ * 3. Native FLAC is cut at the nearest frame boundaries, without overlap or re-encoding.
+ *    Each chunk has its own stream header and omits file tags.
+ *
+ * 4. Raw PCM is cut like WAV. Each chunk includes a WAV header describing its samples after
  *    mixdown. Pass `chunk.data` to `create` without `pcm` and with `downmixStrategy: "none"`.
  *
- * @param file An MP3 or WAV file, or a `Uint8Array` of raw samples with `options.pcm`. MP3 files of MPEG-1,
+ * @param file An MP3, WAV, or FLAC file, or a `Uint8Array` of raw samples with `options.pcm`. MP3 files of MPEG-1,
  * 2 and 2.5 layer III are supported, except free format. WAV files of integer PCM (8, 16, 24 or
  * 32-bit) and floating point (32 or 64-bit) are supported, with either the basic or the extensible
  * WAV header. A stream is read from where it is to its end. `{ path }` needs file system access,
@@ -178,12 +181,12 @@ type Cut = [start: number, end: number];
  * @throws {RangeError} From this call, if `split` is not "even" or "fixed", `downmixStrategy` is not
  * "mix", "first_channel" or "none", `maxChunkMs` is out of range, or `startMs` and `endMs` do not
  * select a range. From iteration, if `startMs` and `endMs` do
- * not select audio within the recording, `maxChunkMs` is too long with "fixed" for a WAV chunk to
- * fit the API's size limit, or too short for an MP3 chunk to hold a new frame and the frames it
- * needs.
+ * not select audio within the recording, `maxChunkMs` is too long with "fixed" for a WAV or FLAC chunk to
+ * fit the API's size limit, too short for a FLAC frame, or too short for an MP3 chunk to hold a new
+ * frame and the frames it needs.
  * @throws {UnsupportedAudioError} From iteration, if the recording is empty or not a file this helper supports, such
  * as a compressed WAV or RF64 file, or if `downmixStrategy` is "first_channel" and the recording is
- * an MP3 file with a frame of two channels. Any damage to an MP3 file is found before the first chunk, so no
+ * a multichannel MP3 or FLAC file. Any damage to an MP3 file is found before the first chunk, so no
  * chunk is produced from a file that cannot be read to the end.
  *
  * @example
@@ -267,12 +270,18 @@ async function planAudioChunks(
         const mixed = (await downmixWav(data, wav, options.downmixStrategy, signal)) ?? { data, wav };
         return wavChunks(mixed.data, mixed.wav, options);
     }
+    const offset = flacOffset(data);
+    if (offset !== undefined) {
+        const flac = parseFlac(data, offset);
+        checkSentAsIs(options.downmixStrategy, "FLAC file", () => flac.channels);
+        return flacChunks(flac, options);
+    }
     if (isMp3(data)) {
         const mp3 = parseMp3(data);
         checkSentAsIs(options.downmixStrategy, "MP3 file", () => mp3.channels);
         return mp3Chunks(data, mp3, options);
     }
-    throw new UnsupportedAudioError("Unsupported audio format. Only MP3 and WAV files can be split into chunks.");
+    throw new UnsupportedAudioError("Unsupported audio format. Only MP3, WAV and FLAC files can be split into chunks.");
 }
 
 /** The first and last positions of the range `startMs` and `endMs` select from `length` positions. */
@@ -342,6 +351,61 @@ function checkWavSize(wav: WavAudio, longest: number, fitting: number): void {
             ` each chunk fits within the API limit of ${MAX_REQUEST_BYTES.toLocaleString("en-US")} bytes.` +
             ` split="even" cuts shorter chunks that fit instead, and mono or stereo audio mixed down with` +
             ` downmixStrategy="mix" fits 5-minute chunks.`,
+    );
+}
+
+function flacChunks(
+    { samples, offsets, sampleRate, chunk }: FlacAudio,
+    { maxChunkMs, startMs, endMs, split }: ChunkOptions,
+): Iterable<PlannedChunk> {
+    const msAt = (i: number) => toMs(samples[i], sampleRate);
+    function nearest(ms: number): number {
+        const distance = (i: number) => Math.abs(samples[i] * 1000 - ms * sampleRate);
+        let i = 0;
+        while (i + 1 < samples.length && distance(i + 1) < distance(i)) i++;
+        return i;
+    }
+    const [first, last] = selectRange(samples.length - 1, msAt, nearest, startMs, endMs);
+    if (first >= last) throw new RangeError("The selected range must contain at least one FLAC frame.");
+    const longest = toSample(maxChunkMs, sampleRate);
+    const fits = (start: number, end: number) => offsets[end] - offsets[start] + HEADER_BYTES <= MAX_CHUNK_BYTES;
+    const cuts = [first];
+    for (let end = first + 1; end <= last; end++) {
+        if (samples[end] - samples[end - 1] > longest) throw new RangeError("maxChunkMs is shorter than a FLAC frame.");
+        if (!fits(end - 1, end)) throw new RangeError("A FLAC frame exceeds the upload size limit.");
+        const start = cuts[cuts.length - 1];
+        if (samples[end] - samples[start] > longest) {
+            cuts.push(end - 1);
+        } else if (!fits(start, end)) {
+            if (split === "fixed") throw new RangeError("FLAC chunk exceeds the upload size limit. Reduce maxChunkMs.");
+            cuts.push(end - 1);
+        }
+    }
+    cuts.push(last);
+
+    // Full chunks give the minimum count. Move cuts left toward equal durations
+    // only while the chunk to their right still fits both limits.
+    if (split === "even") {
+        for (let i = cuts.length - 2; i > 0; i--) {
+            const right = cuts[i + 1];
+            const target = samples[right] - roundDiv(samples[right] - samples[first], i + 1);
+            cuts[i] = Math.min(cuts[i], right - 1);
+            while (cuts[i] > first + i) {
+                const prev = cuts[i] - 1;
+                if (
+                    Math.abs(samples[prev] - target) >= Math.abs(samples[prev + 1] - target) ||
+                    samples[right] - samples[prev] > longest ||
+                    !fits(prev, right)
+                )
+                    break;
+                cuts[i] = prev;
+            }
+        }
+    }
+    return plan(
+        cuts.slice(1).map((end, i): Cut => [cuts[i], end]),
+        msAt,
+        chunk,
     );
 }
 

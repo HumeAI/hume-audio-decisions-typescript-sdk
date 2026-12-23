@@ -303,7 +303,7 @@ describe("iterAudioChunks with WAV files", () => {
 
     it.each([
         ["a stereo μ-law WAV file", rawWav({ tag: 0x0007, sampleRate: 8000, channels: 2, bits: 8, data: pcm(32) })],
-        ["a FLAC file", bytes("fLaC", pcm(100))],
+        ["a malformed FLAC file", bytes("fLaC", pcm(100))],
     ])("rejects %s with first_channel as it does by default", async (_, recording) => {
         const byDefault = await iterationError(iterAudioChunks(recording, { maxChunkMs: 1000 }));
 
@@ -314,10 +314,10 @@ describe("iterAudioChunks with WAV files", () => {
         expectError(error, UnsupportedAudioError, byDefault.message);
     });
 
-    it("rejects audio that is neither MP3 nor WAV", async () => {
+    it("rejects unsupported audio", async () => {
         const error = await iterationError(iterAudioChunks(bytes("OggS", pcm(100)), { maxChunkMs: 1000 }));
 
-        expectError(error, UnsupportedAudioError, "Only MP3 and WAV files");
+        expectError(error, UnsupportedAudioError, "Only MP3, WAV and FLAC files");
     });
 
     it("rejects an empty recording", async () => {

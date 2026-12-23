@@ -2,6 +2,7 @@
 
 import * as Decisions from "../../src/api/index";
 import {
+    type AudioChunk,
     ChunkedDecisionsResult,
     type ChunkResult,
     checkDownmix,
@@ -112,7 +113,9 @@ const MONO_FMT_IN_AVI = () => {
     file.set(bytes("AVI "), 8);
     return file;
 };
-const FLAC = () => bytes("fLaC", pcm(996));
+// FFmpeg sine=frequency=443:sample_rate=16000:duration=3, encoded with -frame_size 320 (20 ms, 150 frames).
+const MONO_FLAC = () => asset("tone_16k.flac");
+const STEREO_FLAC = () => asset("stereo_44100.flac");
 
 function json(status: number, body: unknown): Response {
     return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -260,6 +263,61 @@ describe("createChunked", () => {
             [1000, 2000],
             [2000, 2500],
         ]);
+    });
+
+    it("uploads tagged FLAC unchanged and splits it into standalone FLAC files", async () => {
+        const data = bytes(id3v2(17), MONO_FLAC());
+        const file = { data, filename: "call.flac", contentType: "audio/flac" };
+        expectBytes([await uploaded(file, "first_channel")], [data]);
+
+        const sent: Sent[] = [];
+        const result = await decisions(sent).createChunked({ request: REQUEST, file, maxChunkMs: 2000 });
+        expect(times(result.chunks)).toEqual([
+            [0, 1500],
+            [1500, 3000],
+        ]);
+        expect(sent).toHaveLength(2);
+        for (const upload of sent) {
+            expect([filePart(upload).name, filePart(upload).type]).toEqual(["call.flac", "audio/flac"]);
+            const chunk = await fileBytes(upload);
+            expectBytes([chunk.subarray(0, 4)], [bytes("fLaC")]);
+            expect(new DataView(chunk.buffer, chunk.byteOffset).getUint32(22)).toBe(24000);
+            const again = await collect<AudioChunk>(iterAudioChunks(chunk, { maxChunkMs: 1500 }));
+            expectBytes(
+                again.map((c) => c.data),
+                [chunk],
+            );
+        }
+    });
+
+    it("snaps FLAC ranges to whole frames and enforces the duration limit", async () => {
+        const audio = MONO_FLAC();
+        const chunks = await collect<AudioChunk>(
+            iterAudioChunks(audio, { startMs: 504, endMs: 2766, maxChunkMs: 1260, split: "fixed" }),
+        );
+        expect(times(chunks)).toEqual([
+            [500, 1760],
+            [1760, 2760],
+        ]);
+        await expect(collect(iterAudioChunks(audio, { maxChunkMs: 19 }))).rejects.toThrow("shorter than a FLAC frame");
+    });
+
+    it("rejects damaged FLAC and stereo first_channel before the first upload", async () => {
+        const sent: Sent[] = [];
+        const audio = MONO_FLAC();
+        const wrongLength = audio.slice();
+        wrongLength[25] = 1;
+        for (const file of [audio.subarray(0, 20), audio.subarray(0, -1), wrongLength, STEREO_FLAC()]) {
+            await expect(
+                decisions(sent).createChunked({
+                    request: REQUEST,
+                    file,
+                    maxChunkMs: 1000,
+                    downmixStrategy: "first_channel",
+                }),
+            ).rejects.toThrow(UnsupportedAudioError);
+        }
+        expect(sent).toEqual([]);
     });
 
     it("uploads each chunk with the filename and content type given", async () => {
@@ -771,7 +829,7 @@ describe("create", () => {
             "WAV file the SDK cannot read",
         ],
         ["a RIFF file of another form with a mono fmt chunk", MONO_FMT_IN_AVI, "WAV file the SDK cannot read"],
-        ["a FLAC file", FLAC, "file that is neither WAV nor MP3"],
+        ["a stereo FLAC file", STEREO_FLAC, "2-channel FLAC file"],
     ])("rejects first_channel for %s, which create would send as it is, sending nothing", async (_, file, says) => {
         const sent: Sent[] = [];
         const audio = file();
@@ -858,7 +916,7 @@ describe("create", () => {
             ["an MP3 file that turns from mono to stereo partway", MONO_THEN_STEREO_MP3],
             ["a stereo μ-law WAV file", STEREO_MULAW],
             ["a mono μ-law WAV file", MONO_MULAW],
-            ["a FLAC file", FLAC],
+            ["a stereo FLAC file", STEREO_FLAC],
         ])("sends %s unchanged", async (_, file) => {
             const audio = file();
 

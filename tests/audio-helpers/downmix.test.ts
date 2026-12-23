@@ -1,7 +1,7 @@
 // Maintained by hand and listed in .fernignore, so SDK regeneration leaves it in place.
 
 import { spawnSync } from "child_process";
-import { type DownmixStrategy, iterAudioChunks } from "../../src/audio-helpers/index";
+import { type AudioChunk, type DownmixStrategy, iterAudioChunks } from "../../src/audio-helpers/index";
 import { asset, collect, readWav, samplesOf, samplesWav, type WavContents } from "./audioFiles";
 
 const FORMATS: [number, boolean][] = [
@@ -263,6 +263,23 @@ describe("iterAudioChunks mixdown", () => {
     // CI installs ffmpeg in a step of a generated workflow, which regeneration can drop. Failing there
     // rather than skipping keeps the comparison from silently no longer running.
     describe.skipIf(!HAS_FFMPEG && !process.env.CI)("compared with ffmpeg", () => {
+        it.each([
+            "tone_16k.flac",
+            "stereo_44100.flac",
+        ])("preserves every sample across FLAC cuts (%s)", async (name) => {
+            const audio = asset(name);
+            const chunks = await collect<AudioChunk>(iterAudioChunks(audio, { maxChunkMs: 1600 }));
+            expect(chunks).toHaveLength(2);
+            const original = ffmpeg(audio);
+            let offset = 0;
+            for (const chunk of chunks) {
+                const samples = ffmpeg(chunk.data);
+                expect(samples.every((value, i) => value === original[offset + i])).toBe(true);
+                offset += samples.length;
+            }
+            expect(offset).toBe(original.length);
+        });
+
         it.each<[number, boolean, number, number, DownmixStrategy, boolean]>([
             // Each scenario in 16-bit, and each other sample format in the first scenario. How the
             // samples are read is the same in every scenario, and the tests above cover it for every format.
