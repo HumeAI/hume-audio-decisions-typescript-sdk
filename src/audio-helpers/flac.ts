@@ -33,6 +33,12 @@ function crc8(data: Uint8Array, start: number, end: number): number {
     return crc;
 }
 
+function crc16(data: Uint8Array, start: number, end: number): number {
+    let crc = 0;
+    for (let i = start; i < end; i++) crc = ((crc & 255) << 8) ^ FRAME_CRC[(crc >> 8) ^ data[i]];
+    return crc;
+}
+
 // FLAC extends UTF-8's integer coding to 36 bits.
 function codedNumber(value: number): number[] {
     if (value < 128) return [value];
@@ -52,6 +58,82 @@ function blockSize(code: number, view: DataView, extra: number): number {
     return 256 << (code - 8);
 }
 
+// Sync bytes and even a valid CRC can occur inside samples. Walk the subframes
+// (RFC 9639 section 9.2) without decoding the audio to locate the real footer.
+function frameEnd(data: Uint8Array, start: number, size: number, depth: number, assignment: number): number {
+    let pos = start * 8;
+    function read(width: number): number {
+        if (pos + width > data.length * 8) throw new UnsupportedAudioError("Truncated FLAC subframe.");
+        let value = 0;
+        for (let i = 0; i < width; i++, pos++) {
+            value = (value << 1) | ((data[Math.floor(pos / 8)] >> (7 - (pos % 8))) & 1);
+        }
+        return value;
+    }
+
+    // Count the zero bits and the terminating one.
+    function unary(): number {
+        let length = 1;
+        while (read(1) === 0) length++;
+        return length;
+    }
+
+    function skipSubframe(bits: number): void {
+        const header = read(8);
+        const kind = header >> 1;
+        if (header & 1) bits -= unary(); // Wasted low bits.
+        if (bits <= 0) throw new UnsupportedAudioError("Invalid FLAC subframe depth.");
+        if (kind === 0 || kind === 1) {
+            pos += kind === 0 ? bits : size * bits; // Constant or verbatim.
+            return;
+        }
+        let order: number;
+        if (kind >= 8 && kind <= 12) {
+            order = kind - 8; // Fixed predictor.
+        } else if (kind >= 32 && kind <= 63) {
+            order = kind - 31; // Linear predictor.
+        } else {
+            throw new UnsupportedAudioError("Invalid FLAC subframe type.");
+        }
+        pos += order * bits;
+        if (kind >= 32) {
+            const precision = read(4) + 1;
+            if (precision === 16 || read(5) >= 16) throw new UnsupportedAudioError("Invalid FLAC predictor.");
+            pos += order * precision;
+        }
+
+        // The first partition omits the predictor's warm-up samples.
+        const width = 4 + read(2);
+        const partitions = 1 << read(4);
+        const length = size / partitions;
+        if (width > 5 || !Number.isInteger(length) || length <= order) {
+            throw new UnsupportedAudioError("Invalid FLAC residual coding.");
+        }
+        for (let i = 0; i < partitions; i++) {
+            const count = i === 0 ? length - order : length;
+            const rice = read(width);
+            if (rice === (1 << width) - 1) {
+                const rawBits = read(5);
+                pos += count * rawBits;
+            } else {
+                for (let j = 0; j < count; j++) {
+                    unary();
+                    pos += rice;
+                }
+            }
+        }
+    }
+
+    const channels = assignment < 8 ? assignment + 1 : 2;
+    // The difference channel in stereo needs one extra bit.
+    const side = [1, 0, 1][assignment - 8]; // Left/side, side/right, mid/side.
+    for (let channel = 0; channel < channels; channel++) {
+        skipSubframe(channel === side ? depth + 1 : depth);
+    }
+    if (read((8 - (pos % 8)) % 8)) throw new UnsupportedAudioError("Invalid FLAC padding.");
+    return pos / 8 + 2; // Include the CRC-16.
+}
+
 export interface FlacAudio {
     readonly sampleRate: number;
     readonly channels: number;
@@ -68,6 +150,8 @@ export function parseFlac(source: Uint8Array, offset: number): FlacAudio {
     }
     const sampleRate = view.getUint32(18) >>> 12;
     const channels = 1 + ((data[20] >> 1) & 7);
+    const depth = 1 + ((data[20] & 1) << 4) + (data[21] >> 4);
+    if (depth < 4) throw new UnsupportedAudioError("Invalid FLAC bit depth.");
     const total = (data[21] & 15) * 2 ** 32 + view.getUint32(22);
     if (!sampleRate) throw new UnsupportedAudioError("Invalid FLAC sample rate.");
     let pos = 4;
@@ -88,7 +172,10 @@ export function parseFlac(source: Uint8Array, offset: number): FlacAudio {
     const samples = [0];
     const headerEnds: number[] = [];
     const numberAt = (i: number, first: number) => codedNumber(sync === 0xf9 ? samples[i] - samples[first] : i - first);
+    const rates = [sampleRate, 88200, 176400, 192000, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000];
+    const depths = [depth, 8, 12, 0, 16, 20, 24, 32];
     while (pos < data.length) {
+        if (data[pos] !== 255 || data[pos + 1] !== sync) throw new UnsupportedAudioError("Invalid FLAC frame sync.");
         const number = numberAt(headerEnds.length, 0);
         const extra = pos + 4 + number.length;
         if (extra + 3 > data.length || number.some((byte, i) => data[pos + 4 + i] !== byte)) {
@@ -101,23 +188,30 @@ export function parseFlac(source: Uint8Array, offset: number): FlacAudio {
         if (!block || frequency === 15 || assignment > 10 || data[pos + 3] & 1 || frameChannels !== channels) {
             throw new UnsupportedAudioError("Invalid FLAC frame header.");
         }
-        const headerEnd =
-            extra + (block === 6 || block === 7 ? block - 5 : 0) + (frequency === 12 ? 1 : frequency >= 13 ? 2 : 0);
+        const rateStart = extra + (block === 6 || block === 7 ? block - 5 : 0);
+        const headerEnd = rateStart + (frequency === 12 ? 1 : frequency >= 13 ? 2 : 0);
         if (headerEnd + 5 > data.length || crc8(data, pos, headerEnd) !== data[headerEnd]) {
             throw new UnsupportedAudioError("Invalid FLAC header checksum.");
         }
-        const count = samples[samples.length - 1] + blockSize(block, view, extra);
-        if (count > 0xfffffffff) throw new UnsupportedAudioError("Invalid FLAC sample count.");
+        let frameRate = rates[frequency];
+        if (frequency === 12) frameRate = data[rateStart] * 1000;
+        if (frequency >= 13) frameRate = view.getUint16(rateStart) * (frequency === 14 ? 10 : 1);
+        if (frameRate !== sampleRate) {
+            throw new UnsupportedAudioError("FLAC frame sample rate does not match STREAMINFO.");
+        }
+        if (depths[(data[pos + 3] >> 1) & 7] !== depth) {
+            throw new UnsupportedAudioError("FLAC frame bit depth does not match STREAMINFO.");
+        }
+        const size = blockSize(block, view, extra);
+        const count = samples[samples.length - 1] + size;
+        if (size > 65535 || count > 0xfffffffff) throw new UnsupportedAudioError("Invalid FLAC sample count.");
+        const end = frameEnd(data, headerEnd + 1, size, depth, assignment);
+        if (end > data.length || crc16(data, pos, end) !== 0) {
+            throw new UnsupportedAudioError("Corrupt or truncated FLAC frame.");
+        }
         headerEnds.push(headerEnd);
         samples.push(count);
-
-        // Sync bytes can also occur in compressed audio. A boundary must end a complete frame.
-        let crc = 0;
-        while (pos < data.length) {
-            if (pos >= headerEnd + 5 && crc === 0 && data[pos] === 255 && data[pos + 1] === sync) break;
-            crc = ((crc & 255) << 8) ^ FRAME_CRC[(crc >> 8) ^ data[pos++]];
-        }
-        if (crc !== 0) throw new UnsupportedAudioError("Corrupt or truncated FLAC frame.");
+        pos = end;
         offsets.push(pos);
     }
     if (total && total !== samples[samples.length - 1]) {
@@ -157,9 +251,7 @@ export function parseFlac(source: Uint8Array, offset: number): FlacAudio {
             const body = data.subarray(headerEnds[i] + 1, offsets[i + 1] - 2);
             out.set(body, cursor);
             cursor += body.length;
-            let crc = 0;
-            for (let j = frame; j < cursor; j++) crc = ((crc & 255) << 8) ^ FRAME_CRC[(crc >> 8) ^ out[j]];
-            output.setUint16(cursor, crc);
+            output.setUint16(cursor, crc16(out, frame, cursor));
             cursor += 2;
         }
         return out.subarray(0, cursor);
