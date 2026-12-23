@@ -6,6 +6,6 @@
 export interface Criterion {
     /** The option, unique within the question. The model reads it and answers are keyed by it, so make it short and self-explanatory. */
     name: string;
-    /** More detail on when the option applies, which the model reads along with the name. */
+    /** More detail on when the option applies, which the model reads along with the name. The description counts toward the 2,000 characters a question can hold in total. In a request with several files, a description that is only a marker, such as `{{take_a}}`, makes the option that file. */
     description?: string;
 }

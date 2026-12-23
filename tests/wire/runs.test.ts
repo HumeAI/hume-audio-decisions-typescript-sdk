@@ -123,6 +123,24 @@ describe("RunsClient", () => {
             request_id: "request_id",
         };
 
+        server.mockEndpoint().get("/v0/decisions/run").respondWith().statusCode(402).jsonBody(rawResponseBody).build();
+
+        await expect(async () => {
+            return await client.runs.list();
+        }).rejects.toThrow(Decisions.PaymentRequiredError);
+    });
+
+    test("list (5)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
+
+        const rawResponseBody = {
+            type: "error",
+            code: "message_invalid",
+            message: "message",
+            request_id: "request_id",
+        };
+
         server.mockEndpoint().get("/v0/decisions/run").respondWith().statusCode(403).jsonBody(rawResponseBody).build();
 
         await expect(async () => {
@@ -130,7 +148,7 @@ describe("RunsClient", () => {
         }).rejects.toThrow(Decisions.ForbiddenError);
     });
 
-    test("list (5)", async () => {
+    test("list (6)", async () => {
         const server = mockServerPool.createServer();
         const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
 
@@ -143,7 +161,7 @@ describe("RunsClient", () => {
         }).rejects.toThrow(Decisions.TooManyRequestsError);
     });
 
-    test("list (6)", async () => {
+    test("list (7)", async () => {
         const server = mockServerPool.createServer();
         const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
 
@@ -161,7 +179,7 @@ describe("RunsClient", () => {
         }).rejects.toThrow(Decisions.InternalServerError);
     });
 
-    test("list (7)", async () => {
+    test("list (8)", async () => {
         const server = mockServerPool.createServer();
         const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
 
@@ -314,6 +332,32 @@ describe("RunsClient", () => {
             .mockEndpoint()
             .get("/v0/decisions/run/run_id")
             .respondWith()
+            .statusCode(402)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.runs.get({
+                runId: "run_id",
+            });
+        }).rejects.toThrow(Decisions.PaymentRequiredError);
+    });
+
+    test("get (4)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
+
+        const rawResponseBody = {
+            type: "error",
+            code: "message_invalid",
+            message: "message",
+            request_id: "request_id",
+        };
+
+        server
+            .mockEndpoint()
+            .get("/v0/decisions/run/run_id")
+            .respondWith()
             .statusCode(403)
             .jsonBody(rawResponseBody)
             .build();
@@ -325,7 +369,7 @@ describe("RunsClient", () => {
         }).rejects.toThrow(Decisions.ForbiddenError);
     });
 
-    test("get (4)", async () => {
+    test("get (5)", async () => {
         const server = mockServerPool.createServer();
         const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
 
@@ -351,7 +395,7 @@ describe("RunsClient", () => {
         }).rejects.toThrow(Decisions.NotFoundError);
     });
 
-    test("get (5)", async () => {
+    test("get (6)", async () => {
         const server = mockServerPool.createServer();
         const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
 
@@ -372,7 +416,7 @@ describe("RunsClient", () => {
         }).rejects.toThrow(Decisions.TooManyRequestsError);
     });
 
-    test("get (6)", async () => {
+    test("get (7)", async () => {
         const server = mockServerPool.createServer();
         const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
 
@@ -398,7 +442,7 @@ describe("RunsClient", () => {
         }).rejects.toThrow(Decisions.InternalServerError);
     });
 
-    test("get (7)", async () => {
+    test("get (8)", async () => {
         const server = mockServerPool.createServer();
         const client = new DecisionsClient({ maxRetries: 0, apiKey: "test", environment: server.baseUrl });
 

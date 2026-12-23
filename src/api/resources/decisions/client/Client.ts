@@ -40,7 +40,9 @@ export class DecisionsClient {
     /**
      * Asks questions about one audio file and returns an answer to each, with the `run_id` of the model run that produced them. Each answer estimates how human raters would respond, so you choose the thresholds for acting on it.
      *
-     * All the questions in a request are answered in one model inference, so an answer can change when other questions are added, removed or reordered. To compare answers across recordings, send the same questions in the same order. To evaluate several files, send one request per file.
+     * All the questions in a request are answered together, so an answer can change when other questions are added, removed or reordered. To compare answers across recordings, send the same questions in the same order. To ask the same questions about many files, send one request per file.
+     *
+     * This method sends one file. The API can also compare several files in one request, which this SDK does not support yet. To do that, call the API over HTTP: https://dev.hume.ai/audio-decisions/docs/comparing-audio
      *
      * @param {Decisions.DecisionsUpload} request
      * @param {DecisionsClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -348,13 +350,14 @@ export class DecisionsClient {
     }
 
     /**
-     * Estimates the input tokens of a decisions request from its questions and the duration of its audio. The body takes the same `context` and `questions` as the `request` part of a `POST /v0/decisions/file` request, plus `audio_duration_ms`, the duration of the audio file in milliseconds.
+     * Estimates the input tokens of a decisions request from its questions and the duration of its audio. The body takes the same `context` and `questions` as the `request` part of a `POST /v0/decisions/file` request, plus the duration of the audio in milliseconds: `audio_duration_ms` for a request with one file, or `files` for a request with several.
      *
      * @param {Decisions.InputTokensRequest} request
      * @param {DecisionsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link Decisions.BadRequestError}
      * @throws {@link Decisions.UnauthorizedError}
+     * @throws {@link Decisions.PaymentRequiredError}
      * @throws {@link Decisions.ForbiddenError}
      * @throws {@link Decisions.ContentTooLargeError}
      * @throws {@link Decisions.UnsupportedMediaTypeError}
@@ -469,6 +472,17 @@ export class DecisionsClient {
                 case 401:
                     throw new Decisions.UnauthorizedError(
                         serializers.GatewayError.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
+                case 402:
+                    throw new Decisions.PaymentRequiredError(
+                        serializers.Error_.parseOrThrow(_response.error.body, {
                             unrecognizedObjectKeys: "passthrough",
                             allowUnrecognizedUnionMembers: true,
                             allowUnrecognizedEnumValues: true,

@@ -3,20 +3,23 @@
 import type * as Decisions from "../../../../../api/index.js";
 import * as core from "../../../../../core/index.js";
 import type * as serializers from "../../../../index.js";
+import { FileDuration } from "../../../../types/FileDuration.js";
 import { Questions } from "../../../../types/Questions.js";
 
 export const InputTokensRequest: core.serialization.Schema<
     serializers.InputTokensRequest.Raw,
     Decisions.InputTokensRequest
 > = core.serialization.object({
-    audioDurationMs: core.serialization.property("audio_duration_ms", core.serialization.number()),
+    audioDurationMs: core.serialization.property("audio_duration_ms", core.serialization.number().optional()),
+    files: core.serialization.record(core.serialization.string(), FileDuration).optional(),
     context: core.serialization.string().optional(),
     questions: Questions,
 });
 
 export declare namespace InputTokensRequest {
     export interface Raw {
-        audio_duration_ms: number;
+        audio_duration_ms?: number | null;
+        files?: Record<string, FileDuration.Raw> | null;
         context?: string | null;
         questions: Questions.Raw;
     }

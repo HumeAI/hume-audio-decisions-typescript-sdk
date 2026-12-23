@@ -6,7 +6,7 @@ import type * as Decisions from "../index.js";
  * The `request` part: the questions to answer and optional context.
  */
 export interface DecisionsRequest {
-    /** Background information the model considers alongside the audio, such as the setting or who is speaking. */
+    /** Background information the model considers alongside the audio, such as the setting or who is speaking. It cannot mark a file. */
     context?: string;
     questions: Decisions.Questions;
 }

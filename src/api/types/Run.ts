@@ -3,7 +3,7 @@
 import type * as Decisions from "../index.js";
 
 /**
- * One model inference in full, including the request it evaluated.
+ * One run in full, including the request it evaluated.
  */
 export interface Run {
     /** The run's ID: the `run_id` of a decisions response. */
@@ -16,6 +16,6 @@ export interface Run {
     /** When the run ended. */
     endedAt: Date;
     received: Decisions.RunReceived;
-    /** The `request` part the run evaluated: its `context` and `questions`, as sent. */
-    request: Decisions.DecisionsRequest;
+    /** The `request` part the run evaluated: its `context` and `questions`, as sent. `null` when the organization has zero data retention, which keeps nothing a run was sent or answered, or when the run is older than the retention window and its content has been deleted. */
+    request: Decisions.DecisionsRequest | null;
 }

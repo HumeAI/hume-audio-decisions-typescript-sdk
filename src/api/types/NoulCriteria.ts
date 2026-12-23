@@ -4,8 +4,8 @@
  * Guidance on what counts as a yes or a no answer. The model reads it along with the question.
  */
 export interface NoulCriteria {
-    /** What counts as a yes answer. */
+    /** What counts as a yes answer. In a request with several files, it can mark one file, such as `{{take_a}}`, which plays at that point in the text. */
     true?: string;
-    /** What counts as a no answer. */
+    /** What counts as a no answer. In a request with several files, it can mark one file, such as `{{take_a}}`, which plays at that point in the text. */
     false?: string;
 }

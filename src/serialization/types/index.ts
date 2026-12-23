@@ -8,6 +8,7 @@ export * from "./DecisionsResponse.js";
 export * from "./Error_.js";
 export * from "./ErrorCode.js";
 export * from "./ErrorType.js";
+export * from "./FileDuration.js";
 export * from "./GatewayError.js";
 export * from "./InputTokensResponse.js";
 export * from "./NoulAnswer.js";

@@ -4,7 +4,7 @@
  * Asks where the audio falls on a scale of two or more ordered levels.
  */
 export interface ScoreQuestion {
-    /** The question, written in natural language. */
+    /** The question, written in natural language. In a request with several files, it can mark one file, such as `{{take_a}}`, which plays at that point in the text. */
     instructions: string;
     /** The levels, ordered from lowest to highest and numbered from 0. The model reads each level's text, and the answer's `legend` returns it. A question with fewer than two levels or more than 10, or with duplicate levels, is rejected with `question_invalid`. */
     criteria: string[];
